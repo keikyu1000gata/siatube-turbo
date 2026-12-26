@@ -49,7 +49,10 @@ app.use((err, _req, res, next) => {
   res.status(err.status || 500).json({ error: "Request failed" });
 });
 
-const host = process.env.HOST || "127.0.0.1";
+// Render等のクラウドでは PORT が渡され、0.0.0.0 で待ち受けないと
+// プラットフォームがポートを見つけられずデプロイが終わらない。
+// HOST 明示指定が最優先。ローカル実行 (PORTなし) は従来通り 127.0.0.1。
+const host = process.env.HOST || (process.env.PORT || process.env.RENDER ? "0.0.0.0" : "127.0.0.1");
 const server = app.listen(Number(process.env.PORT || 3000), host, () => {
   console.log("しあtube Turbo listening on", host, server.address().port);
 });
