@@ -415,6 +415,7 @@ async function ladderStreamUncached(videoId, {
   maxAttempts = 15,
   timeoutMs = 6000,
   batchSize = 3,
+  onEvent = null,
 } = {}) {
   const lists = instances || (await fetchInstances({ fetchImpl }));
   const skipSet = new Set(skip.map(cleanUrl).filter(Boolean));
@@ -426,9 +427,13 @@ async function ladderStreamUncached(videoId, {
 
   const log = [];
   let attempts = 0;
+  onEvent?.({ type: "start", totalCandidates: queue.length, kind });
   for (let i = 0; i < queue.length && attempts < maxAttempts; i += batchSize) {
     const batch = queue.slice(i, i + batchSize).slice(0, maxAttempts - attempts);
-    attempts += batch.length;
+    for (const { kind: k, instance } of batch) {
+      attempts += 1;
+      onEvent?.({ type: "attempt-start", kind: k, instance, attempt: attempts, totalCandidates: queue.length });
+    }
     const controllers = batch.map(() => new AbortController());
     const pending = new Map(
       batch.map(({ kind: k, instance }, idx) => [
@@ -454,6 +459,7 @@ async function ladderStreamUncached(videoId, {
     }
     for (const result of results) {
       log.push(result.log);
+      onEvent?.({ type: "attempt", log: result.log });
       if (result.ok) {
         lastGood[result.stream.kind] = result.stream.instance;
         cooldownUntil.delete(result.stream.instance);

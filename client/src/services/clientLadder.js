@@ -140,6 +140,7 @@ export async function ladderDirect(videoId, { kind = "auto", skip = [], log = nu
   for (const { kind: k, instance } of queue) {
     if (tried >= maxAttempts) break;
     tried += 1;
+    log?.info(`${k} ${host(instance)}`, `問い合わせ中… (ブラウザ直接 ${tried}/${Math.min(queue.length, maxAttempts)})`);
     const started = Date.now();
     const path = k === "piped"
       ? `/streams/${encodeURIComponent(videoId)}`

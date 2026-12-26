@@ -69,10 +69,11 @@
       </button>
     </div>
 
+    <p v-if="statusText" class="turbo-status" role="status" aria-live="polite">{{ statusText }}</p>
     <PlaybackLogPanel
       :entries="logEntries"
       :log-text="logText"
-      :default-open="!!fatalError"
+      default-open
       @clear="clearLog"
     />
   </div>
@@ -111,6 +112,7 @@ const audioRef = ref(null);
 const loading = ref(false);
 const loadingText = ref("インスタンスをはしご中…");
 const fatalError = ref("");
+const statusText = ref("");
 const embedUrl = ref("");
 const source = ref(null);
 const streamData = ref(null);
@@ -189,6 +191,44 @@ function startStallWatchdog() {
   }, 3000);
 }
 
+async function readLadderStream(res, seq) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let result = null;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (seq !== requestSeq) {
+      try { await reader.cancel(); } catch {}
+      return null;
+    }
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let newline;
+    while ((newline = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (!line) continue;
+      let event;
+      try { event = JSON.parse(line); } catch { continue; }
+      if (event.type === "start") {
+        statusText.value = `候補${event.totalCandidates}件をはしご中…`;
+        log.info("はしご候補", `${event.totalCandidates}件のインスタンスが候補です`);
+      } else if (event.type === "attempt-start") {
+        statusText.value = `試行中 (${event.attempt}/${Math.min(event.totalCandidates, 15)}): ${event.kind} ${hostOf(event.instance)}`;
+        loadingText.value = statusText.value;
+        log.info(`${event.kind} ${hostOf(event.instance)}`, "問い合わせ中…");
+      } else if (event.type === "attempt" && event.log) {
+        log.ingestAttempts([event.log]);
+      } else if (event.type === "result") {
+        result = { ...event, _streamed: true };
+      }
+    }
+  }
+  if (!result) throw new Error("サーバーから結果が返りませんでした");
+  return result;
+}
+
 async function fetchLadder() {
   const seq = ++requestSeq;
   loading.value = true;
@@ -200,9 +240,11 @@ async function fetchLadder() {
   log.info("はしご開始", `${modeLabel.value} / 動画 ${props.videoId}`, skipped.value.length ? `除外: ${skipped.value.map(hostOf).join(", ")}` : "");
   let data;
   try {
+    params.set("stream", "1");
     const res = await fetch(`/api/turbo/stream/${encodeURIComponent(props.videoId)}?${params}`);
-    data = await res.json();
-    if (!res.ok && !data?.log) throw new Error(data?.reason || `HTTP ${res.status}`);
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+    data = await readLadderStream(res, seq);
+    if (!data) return; // 途中で動画/モードが変わった
   } catch (error) {
     if (seq !== requestSeq) return;
     loading.value = false;
@@ -216,7 +258,7 @@ async function fetchLadder() {
     data = { ok: true, stream: direct.stream };
   }
   if (seq !== requestSeq) return;
-  log.ingestAttempts(data.log);
+  if (!data._streamed) log.ingestAttempts(data.log);
   if (!data.ok || !data.stream) {
     const rateLimited = (data.log || []).some((a) => a.status === 429);
     log.error("サーバーはしご失敗", data.reason || "全インスタンスで取得失敗",
@@ -231,6 +273,7 @@ async function fetchLadder() {
       return failOrFallback("サーバー経由もブラウザ直接も、全インスタンスで取得に失敗しました (理由は再生ログ参照)");
     }
   }
+  statusText.value = `取得成功: ${data.stream.kind} / ${hostOf(data.stream.instance)}`;
   streamData.value = data.stream;
   source.value = { kind: data.stream.kind, instance: data.stream.instance };
   log.ok("取得成功", `${data.stream.kind} / ${hostOf(data.stream.instance)}`, `muxed ${data.stream.muxed.length}件 / 映像 ${data.stream.video.length}件 / 音声 ${data.stream.audio.length}件${data.stream.hls ? " / HLSあり" : ""}`);
@@ -355,6 +398,7 @@ function maybeAutoClimb(reason) {
 }
 
 function climbNext() {
+  statusText.value = "次のインスタンスへはしご中…";
   if (source.value?.instance && !skipped.value.includes(source.value.instance)) {
     skipped.value = [...skipped.value, source.value.instance];
   }
@@ -380,6 +424,7 @@ function switchToEmbed() {
 }
 
 function failOrFallback(message) {
+  statusText.value = `失敗: ${message}`;
   if (mode.value?.fallbackEmbed) {
     log.warn("フォールバック", "はしご全滅のため埋め込みに切り替えます", message);
     switchToEmbed();
@@ -528,6 +573,16 @@ onBeforeUnmount(() => {
 @keyframes turbo-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .turbo-spinner { animation-duration: 2s; }
+}
+.turbo-status {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  word-break: break-all;
 }
 .turbo-bar {
   display: flex;

@@ -17,7 +17,7 @@ const STORAGE_KEYS = {
 };
 
 const DEFAULTS = {
-  DEFAULT_PLAYBACK_MODE: '1',
+  DEFAULT_PLAYBACK_MODE: 'turbo-auto', // Turbo: 既定はPiped/Invidious自動はしご
   AUTOPLAY_ENABLED: true,
   AMBIENT_LIGHT_ENABLED: true,
   SHORT_VIDEO_MINUTES: 4,

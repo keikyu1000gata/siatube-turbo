@@ -31,6 +31,24 @@ router.get("/stream/:videoId", async (req, res) => {
     .map((s) => s.trim())
     .filter(Boolean)
     .slice(0, 30);
+  if (req.query.stream === "1") {
+    // NDJSONで試行状況を逐次流す。「今どのインスタンスを当たっているか」を画面に出すため。
+    res.setHeader("content-type", "application/x-ndjson; charset=utf-8");
+    res.setHeader("cache-control", "no-cache");
+    res.setHeader("x-accel-buffering", "no");
+    const send = (obj) => res.write(JSON.stringify(obj) + "\n");
+    try {
+      const result = await ladderStream(videoId, {
+        kind,
+        skip,
+        onEvent: (event) => send(event),
+      });
+      send({ type: "result", videoId, kind, ...result });
+    } catch (error) {
+      send({ type: "result", ok: false, videoId, kind, reason: `はしご処理自体が失敗: ${String(error?.message || error)}`, log: [] });
+    }
+    return res.end();
+  }
   try {
     const result = await ladderStream(videoId, { kind, skip });
     // 失敗時も 200 で log を返す。クライアントが理由を表示して次のはしごを決める。

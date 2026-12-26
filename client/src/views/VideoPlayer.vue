@@ -14,6 +14,11 @@
         />
       </div>
 
+      <p v-if="infoError" class="info-error-banner" role="alert">
+        動画情報の取得に失敗しました（{{ infoError }}）。
+        再生自体は上のプレーヤーで試せます（再生モード「Turbo自動はしご」がおすすめ）。理由は再生ログを見てください。
+        <button type="button" class="reload-btn" @click="reloadVideo">情報を再取得</button>
+      </p>
       <h1 class="video-title" ref="videoTitle">{{ title }}</h1>
       <div class="video-info channel-info">
         <div
@@ -567,6 +572,7 @@ export default {
     return {
       video: null,
       error: null,
+      infoError: null,
       hoverId: null,
       showFullDescription: false,
       localStreamType: loadDefaultPlayback(),
@@ -974,7 +980,7 @@ export default {
 
     // --- fetchのみ（JSONのみ対応）
     async fetchVideoData(id) {
-      const maxRetries = 3;
+      const maxRetries = 1;
       const sequence = ++this.videoRequestSequence;
       this.relatedRequestSequence += 1;
       this.loadingMore = false;
@@ -986,7 +992,7 @@ export default {
       }
 
       try {
-        this.video = null;
+        this.infoError = null;
         this.error = null;
         const data = await fetchVideo(id, {
           depth: 2,
@@ -1024,9 +1030,10 @@ export default {
         if (sequence !== this.videoRequestSequence || id !== this.videoId) return;
 
         if (
-          !data["Related-videos"] ||
+          !this.infoError &&
+          (!data["Related-videos"] ||
           !Array.isArray(data["Related-videos"].relatedVideos) ||
-          data["Related-videos"].relatedVideos.length === 0
+          data["Related-videos"].relatedVideos.length === 0)
         ) {
           this.error = "関連動画が見つかりませんでした。";
         }
@@ -1036,12 +1043,23 @@ export default {
       } catch (err) {
         if (sequence !== this.videoRequestSequence || id !== this.videoId) return;
         console.error("fetchVideoData error:", err);
-        this.video = null;
-        // エラーメッセージは既存の UI 用文字列を使う
-        this.error =
+        // 動画情報が取れなくてもプレーヤーは出す。
+        // Render等のIPがYouTubeに429制限されると情報取得だけ落ちるが、
+        // Piped/Invidiousはしごや埋め込みでは再生できることがあるため。
+        this.infoError =
           err && err.message && err.message !== ""
             ? err.message
             : "動画情報を取得できませんでした。";
+        this.error = null;
+        if (!this.video || this.video.id !== id) {
+          this.video = {
+            id,
+            title: "動画情報取得失敗（再生は試行できます）",
+            author: { name: "" },
+            thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+            "Related-videos": { relatedVideos: [] },
+          };
+        }
       }
     },
     reloadVideo() {
@@ -1213,4 +1231,16 @@ export default {
 };
 </script>
 
-<style scoped src="../styles/video-player.css"></style>
+<style scoped src="../styles/video-player.css">
+.info-error-banner {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, #d97706 45%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, #d97706 10%, transparent);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+.info-error-banner .reload-btn { margin-left: 8px; }
+</style>

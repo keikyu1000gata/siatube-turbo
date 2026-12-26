@@ -361,7 +361,7 @@ const requestProxySuccessDescription =
   "プロキシを経由して、正しくしあtubeサーバーに接続ができ有効なレスポンスが返って来ました来ました";
 
 // Settings state
-const defaultPlaybackMode = ref("1");
+const defaultPlaybackMode = ref("turbo-auto");
 const autoplayEnabled = ref(true);
 const ambientLightEnabled = ref(true);
 const shortVideoFilterEnabled = ref(false);

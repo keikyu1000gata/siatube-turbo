@@ -72,7 +72,7 @@ function getDefaultStreamType() {
   } catch (e) {
     console.warn("getDefaultStreamType error:", e);
   }
-  return "1";
+  return "turbo-auto";
 }
 
 const currentStreamType = ref(getDefaultStreamType());
