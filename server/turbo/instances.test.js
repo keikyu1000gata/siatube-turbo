@@ -31,13 +31,13 @@ test("parsePipedDocsMarkdown picks API urls only", () => {
   ]);
 });
 
-test("parseInvidiousInstances prefers api+cors and drops onion", () => {
+test("parseInvidiousInstances drops api=false and onion, prefers api+cors", () => {
   const list = parseInvidiousInstances([
     ["a.example", { type: "https", uri: "https://a.example", api: false, cors: false }],
     ["b.example", { type: "https", uri: "https://b.example", api: true, cors: true }],
     ["c.onion", { type: "onion", uri: "http://c.onion", api: true, cors: true }],
   ]);
-  assert.deepEqual(list, ["https://b.example", "https://a.example"]);
+  assert.deepEqual(list, ["https://b.example"]);
 });
 
 test("normalizePiped splits muxed/video/audio and sorts", () => {

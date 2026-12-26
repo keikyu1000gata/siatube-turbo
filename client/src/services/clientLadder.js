@@ -7,22 +7,12 @@
 const SEED_PIPED = [
   "https://api.piped.private.coffee",
   "https://pipedapi.leptons.xyz",
-  "https://pipedapi.nosebs.ru",
-  "https://piped-api.privacy.com.de",
-  "https://pipedapi.adminforge.de",
-  "https://api.piped.yt",
-  "https://pipedapi.drgns.space",
-  "https://pipedapi.owo.si",
   "https://pipedapi.reallyaweso.me",
-  "https://pipedapi.darkness.services",
-  "https://pipedapi.orangenet.cc",
   "https://pipedapi-libre.kavin.rocks",
-  "https://pipedapi.kavin.rocks",
+  "https://pipedapi.ducks.party",
 ];
 const SEED_INVIDIOUS = [
   "https://yt.chocolatemoo53.com",
-  "https://inv.nadeko.net",
-  "https://invidious.nerdvpn.de",
   "https://invidious.tiekoetter.com",
 ];
 
@@ -140,7 +130,6 @@ export async function ladderDirect(videoId, { kind = "auto", skip = [], log = nu
   for (const { kind: k, instance } of queue) {
     if (tried >= maxAttempts) break;
     tried += 1;
-    log?.info(`${k} ${host(instance)}`, `問い合わせ中… (ブラウザ直接 ${tried}/${Math.min(queue.length, maxAttempts)})`);
     const started = Date.now();
     const path = k === "piped"
       ? `/streams/${encodeURIComponent(videoId)}`

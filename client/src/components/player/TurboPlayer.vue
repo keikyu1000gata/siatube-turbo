@@ -217,7 +217,6 @@ async function readLadderStream(res, seq) {
       } else if (event.type === "attempt-start") {
         statusText.value = `試行中 (${event.attempt}/${Math.min(event.totalCandidates, 15)}): ${event.kind} ${hostOf(event.instance)}`;
         loadingText.value = statusText.value;
-        log.info(`${event.kind} ${hostOf(event.instance)}`, "問い合わせ中…");
       } else if (event.type === "attempt" && event.log) {
         log.ingestAttempts([event.log]);
       } else if (event.type === "result") {

@@ -12,32 +12,33 @@ export const PIPED_DOCS_URL =
 export const INVIDIOUS_INSTANCES_URL = "https://api.invidious.io/instances.json";
 
 // 一覧取得に失敗したときの種。公式ドキュメント掲載の公開インスタンス。
+// 2026-12-26実測: 公開リスト掲載の多くは既に停止・API無効で、
+// 生きていたのは api.piped.private.coffee と yt.chocolatemoo53.com のみ。
+// 種は実測で生きていたものを先頭にし、残りは自動取得リストで補う。
 export const SEED_PIPED = [
   "https://api.piped.private.coffee",
   "https://pipedapi.leptons.xyz",
-  "https://pipedapi.nosebs.ru",
-  "https://piped-api.privacy.com.de",
-  "https://pipedapi.adminforge.de",
-  "https://api.piped.yt",
-  "https://pipedapi.drgns.space",
-  "https://pipedapi.owo.si",
   "https://pipedapi.reallyaweso.me",
-  "https://pipedapi.darkness.services",
-  "https://pipedapi.orangenet.cc",
   "https://pipedapi-libre.kavin.rocks",
-  "https://pipedapi.kavin.rocks",
+  "https://pipedapi.ducks.party",
 ];
 
 export const SEED_INVIDIOUS = [
   "https://yt.chocolatemoo53.com",
-  "https://inv.nadeko.net",
-  "https://invidious.nerdvpn.de",
   "https://invidious.tiekoetter.com",
 ];
 
+// 実測で生きていた既知の良インスタンス。最初に単独で当てる (失敗ログを減らす)。
+const KNOWN_GOOD = new Set([
+  "https://api.piped.private.coffee",
+  "https://yt.chocolatemoo53.com",
+]);
+
 const USER_AGENT = "siatube-turbo/3.0 (+https://github.com/keikyu1000gata/siatube-turbo)";
 const CACHE_MS = 10 * 60 * 1000;
-const COOLDOWN_MS = 5 * 60 * 1000;
+const COOLDOWN_MS = 30 * 60 * 1000;
+// DNS消滅・410廃止・オリジン死亡など、すぐ直らない失敗は長く後回しにする
+const HARD_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const RATE_LIMIT_COOLDOWN_MS = 15 * 60 * 1000;
 const STREAM_CACHE_MS = 20 * 60 * 1000;
 const streamCache = new Map(); // `${kind}:${videoId}` -> { at, result }
@@ -88,7 +89,9 @@ export function parseInvidiousInstances(json) {
     const uri = cleanUrl(info.uri);
     if (!uri) continue;
     if (new URL(uri).hostname.endsWith(".ygg")) continue; // Yggdrasil専用は通常回線から届かない
-    // API有効・CORS有効を優先。api=false でも /api/v1 が開いていることがあるので末尾に残す。
+    // api=false は /api/v1 が無効化されている (403 Endpoint disabled) ので除外する。
+    if (info.api === false) continue;
+    if (new URL(uri).hostname.includes("-ygg.")) continue; // Yggdrasil経由前提のものも除外
     const score = (info.api ? 2 : 0) + (info.cors ? 1 : 0);
     scored.push({ uri, score });
   }
@@ -428,8 +431,14 @@ async function ladderStreamUncached(videoId, {
   const log = [];
   let attempts = 0;
   onEvent?.({ type: "start", totalCandidates: queue.length, kind });
-  for (let i = 0; i < queue.length && attempts < maxAttempts; i += batchSize) {
-    const batch = queue.slice(i, i + batchSize).slice(0, maxAttempts - attempts);
+  for (let i = 0; i < queue.length && attempts < maxAttempts;) {
+    // 先頭が既知の良インスタンス/前回成功なら単独で当てる。
+    // 成功すれば死んだインスタンスの失敗ログが並ばずに済む。
+    const first = queue[i];
+    const solo = i === 0 && (KNOWN_GOOD.has(first.instance) || lastGood[first.kind] === first.instance);
+    const size = solo ? 1 : batchSize;
+    const batch = queue.slice(i, i + size).slice(0, maxAttempts - attempts);
+    i += batch.length;
     for (const { kind: k, instance } of batch) {
       attempts += 1;
       onEvent?.({ type: "attempt-start", kind: k, instance, attempt: attempts, totalCandidates: queue.length });
@@ -464,7 +473,10 @@ async function ladderStreamUncached(videoId, {
         lastGood[result.stream.kind] = result.stream.instance;
         cooldownUntil.delete(result.stream.instance);
       } else if (!result.abortedByWinner) {
-        const cooldown = result.log.status === 429 ? RATE_LIMIT_COOLDOWN_MS : COOLDOWN_MS;
+        const hard = [410, 521, 525].includes(result.log.status) || /DNS|廃止|到達不可/.test(result.log.reason || "");
+        const cooldown = result.log.status === 429
+          ? RATE_LIMIT_COOLDOWN_MS
+          : hard ? HARD_COOLDOWN_MS : COOLDOWN_MS;
         cooldownUntil.set(result.log.instance, Date.now() + cooldown);
       }
     }
