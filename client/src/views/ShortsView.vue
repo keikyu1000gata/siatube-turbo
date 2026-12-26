@@ -102,6 +102,7 @@ import PlaybackLogPanel from "@/components/player/PlaybackLogPanel.vue";
 import { createPlaybackLog, describeMediaError, hostOf } from "@/services/playbackLog.js";
 import { search as searchSiaTube } from "@/services/api/siatubeApi.js";
 import { normalizeSearchItems } from "@/services/api/siatubeAdapters.js";
+import { ladderDirect } from "@/services/clientLadder.js";
 
 const log = createPlaybackLog();
 const logEntries = ref([]);
@@ -215,9 +216,17 @@ async function ensurePlayer(index) {
     const res = await fetch(`/api/turbo/stream/${encodeURIComponent(item.videoId)}?${params}`);
     const data = await res.json();
     log.ingestAttempts(data.log);
-    const stream = data.stream;
-    const entry = stream?.muxed?.[0] || stream?.video?.[stream.video.length - 1] || null;
+    let stream = data.stream;
+    let entry = stream?.muxed?.[0] || stream?.video?.[stream.video.length - 1] || null;
     if (!data.ok || !entry) {
+      // サーバーIPが429等で制限されている場合はブラウザ直接はしご
+      const direct = await ladderDirect(item.videoId, { kind: "auto", skip: player.skipped, log, maxAttempts: 8 });
+      if (direct.ok) {
+        stream = direct.stream;
+        entry = stream.muxed?.[0] || stream.video?.[stream.video.length - 1] || null;
+      }
+    }
+    if (!entry) {
       throw new Error(data.reason || "再生可能なストリームがありませんでした");
     }
     player.url = entry.url;

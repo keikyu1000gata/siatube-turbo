@@ -82,6 +82,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import PlaybackLogPanel from "./PlaybackLogPanel.vue";
 import { getPlaybackMode, playbackModeLabel } from "@/config/playbackModes.js";
+import { ladderDirect } from "@/services/clientLadder.js";
 import {
   createPlaybackLog,
   describeMediaError,
@@ -206,14 +207,29 @@ async function fetchLadder() {
     if (seq !== requestSeq) return;
     loading.value = false;
     log.error("サーバー通信", "はしごAPIに接続できませんでした", String(error?.message || error));
-    return failOrFallback("サーバーの /api/turbo/stream に接続できませんでした");
+    const direct = await ladderDirect(props.videoId, { kind, skip: skipped.value, log });
+    if (seq !== requestSeq) return;
+    if (!direct.ok) {
+      loading.value = false;
+      return failOrFallback("サーバーの /api/turbo/stream に接続できず、ブラウザ直接はしごも失敗しました");
+    }
+    data = { ok: true, stream: direct.stream };
   }
   if (seq !== requestSeq) return;
   log.ingestAttempts(data.log);
   if (!data.ok || !data.stream) {
-    loading.value = false;
-    log.error("はしご失敗", data.reason || "全インスタンスで取得失敗", `${data.tried ?? 0}件試行 / 候補${data.totalCandidates ?? "?"}件`);
-    return failOrFallback(data.reason || "全インスタンスでストリーム取得に失敗しました");
+    const rateLimited = (data.log || []).some((a) => a.status === 429);
+    log.error("サーバーはしご失敗", data.reason || "全インスタンスで取得失敗",
+      `${data.tried ?? 0}件試行 / 候補${data.totalCandidates ?? "?"}件${rateLimited ? " / 429あり: サーバーのIPが制限されている可能性" : ""}`);
+    // サーバーIPが制限されている場合に備え、ブラウザから直接はしごする
+    const direct = await ladderDirect(props.videoId, { kind, skip: skipped.value, log });
+    if (seq !== requestSeq) return;
+    if (direct.ok) {
+      data = { ok: true, stream: direct.stream };
+    } else {
+      loading.value = false;
+      return failOrFallback("サーバー経由もブラウザ直接も、全インスタンスで取得に失敗しました (理由は再生ログ参照)");
+    }
   }
   streamData.value = data.stream;
   source.value = { kind: data.stream.kind, instance: data.stream.instance };

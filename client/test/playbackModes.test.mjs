@@ -37,3 +37,19 @@ test("describeMediaError explains codes in Japanese", () => {
   assert.match(describeMediaError({ error: { code: 4 } }), /サポート/);
   assert.match(describeMediaError(null), /不明/);
 });
+
+import { normalizePipedClient, normalizeInvidiousClient } from "../src/services/clientLadder.js";
+
+test("client ladder normalizers work for direct browser fetch", () => {
+  const piped = normalizePipedClient(
+    { videoStreams: [{ url: "https://v/360", quality: "360p", videoOnly: false, mimeType: "video/mp4" }], audioStreams: [] },
+    "https://api.piped.private.coffee",
+  );
+  assert.equal(piped.muxed[0].height, 360);
+  const inv = normalizeInvidiousClient(
+    { formatStreams: [{ url: "https://v/720", qualityLabel: "720p", type: "video/mp4" }] },
+    "https://yt.chocolatemoo53.com",
+  );
+  assert.equal(inv.muxed[0].height, 720);
+  assert.equal(normalizePipedClient({ error: "x" }, "y"), null);
+});

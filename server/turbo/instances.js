@@ -38,6 +38,10 @@ export const SEED_INVIDIOUS = [
 const USER_AGENT = "siatube-turbo/3.0 (+https://github.com/keikyu1000gata/siatube-turbo)";
 const CACHE_MS = 10 * 60 * 1000;
 const COOLDOWN_MS = 5 * 60 * 1000;
+const RATE_LIMIT_COOLDOWN_MS = 15 * 60 * 1000;
+const STREAM_CACHE_MS = 20 * 60 * 1000;
+const streamCache = new Map(); // `${kind}:${videoId}` -> { at, result }
+const inflight = new Map(); // 同時リクエストの重複はしご防止
 
 let cache = null; // { at, piped: [], invidious: [], sources: [] }
 const cooldownUntil = new Map(); // instance url -> timestamp
@@ -376,7 +380,34 @@ async function attemptStream(fetchImpl, kind, instance, videoId, timeoutMs, exte
  * kind: "piped" | "invidious" | "auto" (Piped優先、だめならInvidious)
  * 3件ずつ並行に試し、最初に成功したものを採用する。失敗は全部 log に残る。
  */
-export async function ladderStream(videoId, {
+export async function ladderStream(videoId, options = {}) {
+  const kind = options.kind || "auto";
+  const skip = options.skip || [];
+  // skip指定なしの通常取得はキャッシュして、インスタンスへの負荷と429を減らす
+  if (!skip.length && !options.instances && !options.fetchImpl) {
+    const key = `${kind}:${videoId}`;
+    const hit = streamCache.get(key);
+    if (hit && Date.now() - hit.at < STREAM_CACHE_MS) {
+      return {
+        ...hit.result,
+        log: [...hit.result.log, { kind, instance: hit.result.stream.instance, ok: true, status: null, ms: 0, reason: "キャッシュから返却 (インスタンスへ再問い合わせなし)" }],
+        cached: true,
+      };
+    }
+    if (inflight.has(key)) return inflight.get(key);
+    const promise = ladderStreamUncached(videoId, options)
+      .then((result) => {
+        if (result.ok) streamCache.set(key, { at: Date.now(), result });
+        return result;
+      })
+      .finally(() => inflight.delete(key));
+    inflight.set(key, promise);
+    return promise;
+  }
+  return ladderStreamUncached(videoId, options);
+}
+
+async function ladderStreamUncached(videoId, {
   kind = "auto",
   skip = [],
   fetchImpl = fetch,
@@ -426,8 +457,9 @@ export async function ladderStream(videoId, {
       if (result.ok) {
         lastGood[result.stream.kind] = result.stream.instance;
         cooldownUntil.delete(result.stream.instance);
-      } else {
-        cooldownUntil.set(result.log.instance, Date.now() + COOLDOWN_MS);
+      } else if (!result.abortedByWinner) {
+        const cooldown = result.log.status === 429 ? RATE_LIMIT_COOLDOWN_MS : COOLDOWN_MS;
+        cooldownUntil.set(result.log.instance, Date.now() + cooldown);
       }
     }
     const winner = results.find((r) => r.ok);
@@ -536,6 +568,8 @@ export async function ladderShorts(query = "#shorts", {
 
 export function _resetTurboStateForTests() {
   cache = null;
+  streamCache.clear();
+  inflight.clear();
   cooldownUntil.clear();
   lastGood = { piped: null, invidious: null };
 }
