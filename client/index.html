@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>しあtube Turbo</title>
+    <meta name="description" content="しあtube Turbo - ショートのスワイプ再生とPiped/Invidious自動はしご再生" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon/favicon-32x32.txt" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon/favicon-48x48.txt" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon/favicon-64x64.txt" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon/android-chrome-192x192.txt" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/favicon/android-chrome-512x512.txt" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.txt" />
+    <link rel="manifest" href="/favicon/site.webmanifest" />
+
+    <style>
+      a {
+        color: var(--link-color);
+      }
+
+      body {
+        font-family: "ヒラギノ角ゴ ProN", "Hiragino Kaku Gothic ProN",
+                     "メイリオ", Meiryo,
+                     "ＭＳ ゴシック", "MS Gothic",
+                     sans-serif;
+        background-color: var(--bg-primary);
+        color: var(--text-primary);
+        margin: 0;
+        line-height: 1.8;
+        transition: background-color 0.3s ease, color 0.3s ease;
+      }
+
+    </style>
+  </head>
+
+  <body>
+
+    <div id="app"></div>
+
+    <noscript>
+      <h2>JavaScriptが無効です</h2>
+      <p>しあtube Turboを利用するにはJavaScriptを有効にしてください。</p>
+    </noscript>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
