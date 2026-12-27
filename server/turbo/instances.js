@@ -243,6 +243,18 @@ export function normalizePiped(data, instance) {
     author: data.uploader || "",
     duration: data.duration ?? null,
     livestream: !!data.livestream,
+    meta: {
+      uploaderId: String(data.uploaderUrl || "").match(/\/channel\/([\w-]+)/)?.[1] || "",
+      avatar: data.uploaderAvatar || "",
+      views: data.views ?? null,
+      likes: data.likes ?? null,
+      description: data.description || "",
+      uploadDate: data.uploadDate || "",
+    },
+    related: (data.relatedStreams || [])
+      .map((item) => normalizePipedSearchItem(item))
+      .filter(Boolean)
+      .slice(0, 20),
     hls,
     muxed: muxed.sort(byHeightDesc),
     video: video.sort(byHeightDesc),
@@ -290,6 +302,18 @@ export function normalizeInvidious(data, instance) {
     author: data.author || "",
     duration: data.lengthSeconds ?? null,
     livestream: !!data.liveNow,
+    meta: {
+      uploaderId: data.authorId || "",
+      avatar: data.authorThumbnails?.at(-1)?.url || "",
+      views: data.viewCount ?? null,
+      likes: data.likeCount ?? null,
+      description: data.description || "",
+      uploadDate: data.publishedText || "",
+    },
+    related: (data.recommendedVideos || [])
+      .map((item) => normalizeInvidiousSearchItem(item))
+      .filter(Boolean)
+      .slice(0, 20),
     hls,
     muxed: muxed.sort(byHeightDesc),
     video: video.sort(byHeightDesc),
@@ -507,9 +531,11 @@ function normalizePipedSearchItem(item) {
     videoId: id,
     title: item.title || "",
     author: item.uploaderName || "",
-    thumbnail: item.thumbnail || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+    channelId: String(item.uploaderUrl || "").match(/\/channel\/([\w-]+)/)?.[1] || "",
+    thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
     duration: item.duration ?? null,
     views: item.views ?? null,
+    uploaded: item.uploadedDate || "",
   };
 }
 
@@ -519,19 +545,25 @@ function normalizeInvidiousSearchItem(item) {
     videoId: item.videoId,
     title: item.title || "",
     author: item.author || "",
-    thumbnail:
-      item.videoThumbnails?.find((t) => t.quality === "medium")?.url ||
-      `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
+    channelId: item.authorId || "",
+    thumbnail: `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
     duration: item.lengthSeconds ?? null,
     views: item.viewCount ?? null,
+    uploaded: item.publishedText || "",
   };
 }
 
-export async function ladderShorts(query = "#shorts", {
+export async function ladderShorts(query = "#shorts", options = {}) {
+  return ladderSearch(query, { ...options, shortsOnly: true });
+}
+
+/** 検索もインスタンスをはしごする。YouTube直叩きが429のときのフォールバック。 */
+export async function ladderSearch(query, {
   fetchImpl = fetch,
   instances = null,
   maxAttempts = 9,
   timeoutMs = 6000,
+  shortsOnly = false,
 } = {}) {
   const lists = instances || (await fetchInstances({ fetchImpl }));
   const queue = [
@@ -568,9 +600,9 @@ export async function ladderShorts(query = "#shorts", {
         .map((item) => (kind === "piped" ? normalizePipedSearchItem(item) : normalizeInvidiousSearchItem(item)))
         .filter(Boolean)
         // ショートは最大3分。長さ不明のものは残す。
-        .filter((item) => item.duration == null || item.duration <= 183);
+        .filter((item) => !shortsOnly || item.duration == null || item.duration <= 183);
       if (!items.length) {
-        log.push({ kind, instance, ok: false, status: res.status, ms, reason: "検索結果にショート相当の動画がなかった" });
+        log.push({ kind, instance, ok: false, status: res.status, ms, reason: shortsOnly ? "検索結果にショート相当の動画がなかった" : "検索結果が空だった" });
         continue;
       }
       log.push({ kind, instance, ok: true, status: res.status, ms, reason: `${items.length}件取得` });
@@ -581,7 +613,7 @@ export async function ladderShorts(query = "#shorts", {
       cooldownUntil.set(instance, Date.now() + COOLDOWN_MS);
     }
   }
-  return { ok: false, items: [], source: null, log, reason: "どのインスタンスからもショート一覧を取得できませんでした" };
+  return { ok: false, items: [], source: null, log, reason: "どのインスタンスからも検索結果を取得できませんでした" };
 }
 
 export function _resetTurboStateForTests() {

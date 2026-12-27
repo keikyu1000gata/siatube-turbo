@@ -180,12 +180,14 @@ export default {
       immediate: true,
       handler() {
         this.resetComments();
+        // 動画情報が429でもコメントAPIは生きていることがある。
+        // commentToken を待たずに取得する (トークンなしでもAPIは応答する)。
+        this.fetchComments();
       },
     },
     commentToken: {
-      immediate: true,
       handler(token) {
-        if (token) this.fetchComments();
+        if (token && !this.comments.length && !this.loading) this.fetchComments();
       },
     },
   },
@@ -218,7 +220,7 @@ export default {
 
     async fetchComments(options = {}) {
       const append = options?.append === true;
-      if (!append && !this.commentToken) return;
+      if (append && !this.nextContinuation) return;
       const sequence = append ? this.requestSequence : ++this.requestSequence;
       this.error = null;
       if (append) {
@@ -235,7 +237,7 @@ export default {
       try {
         const data = await fetchCommentsApi(this.videoId, {
           sort: this.sort,
-          continuation: append ? this.nextContinuation : this.commentToken,
+          continuation: append ? this.nextContinuation : this.commentToken || undefined,
           retries: 1,
           timeout: 15000,
         });

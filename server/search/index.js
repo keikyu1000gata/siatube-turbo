@@ -9,6 +9,44 @@ import {
 } from "../shared/youtube-request-config.js";
 import { isRawResponseRequested } from "../shared/raw-response.js";
 import { withRequestLimits } from "../shared/request-limits.js";
+import { ladderSearch } from "../turbo/instances.js";
+
+function formatDuration(sec) {
+  if (sec == null || !Number.isFinite(Number(sec))) return "";
+  const s = Math.max(0, Math.floor(Number(sec)));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${m}:${String(ss).padStart(2, "0")}`;
+}
+
+// YouTube直叩きが429等で死んだとき、Piped/Invidiousはしごで検索する
+async function searchFallback(req, res, q) {
+  if (!q) return false;
+  try {
+    const result = await ladderSearch(String(q));
+    if (!result.ok || !result.items.length) return false;
+    const items = result.items.map((item) => ({
+      type: "video",
+      videoId: item.videoId,
+      title: item.title,
+      thumbnails: [{ url: item.thumbnail }],
+      channelName: item.author,
+      channelId: item.channelId,
+      channelIcons: [],
+      duration: formatDuration(item.duration),
+      viewCounts: item.views != null
+        ? { raw: String(item.views), short: `${Number(item.views).toLocaleString("ja-JP")} 回視聴`, full: `${Number(item.views).toLocaleString("ja-JP")} 回視聴` }
+        : {},
+      publishedTime: item.uploaded || "",
+    }));
+    const parsedData = { items, fallback: { source: result.source, log: result.log } };
+    parsedData.img = res.locals.img;
+    await hydrateImageFields(parsedData, encodeImage, { img: res.locals.img, signal: res.locals.requestSignal });
+    res.status(200).json(parsedData);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const app = express.Router();
 const encodeImage = createImageEncoder();
@@ -25,6 +63,7 @@ app.get(["/api/search", "/api/search/:q"], imageModeMiddleware, withRequestLimit
   const signal = res.locals.requestSignal;
   try {
     const q = req.query.q || req.params.q;
+    res.locals.searchQuery = q;
     const token = req.query.token;
 
     if (!q && !token) {
@@ -75,6 +114,7 @@ app.get(["/api/search", "/api/search/:q"], imageModeMiddleware, withRequestLimit
 
     if (response.status < 200 || response.status >= 300) {
       console.error(`YouTube API responded with status: ${response.status}`);
+      if (await searchFallback(req, res, q)) return;
       return res.status(502).json({
         error: "Bad Gateway",
         message: "Failed to fetch data from upstream service.",
@@ -112,6 +152,7 @@ app.get(["/api/search", "/api/search/:q"], imageModeMiddleware, withRequestLimit
     return res.status(200).json(parsedData);
   } catch (error) {
     if (res.destroyed || signal.aborted) return;
+    if (await searchFallback(req, res, res.locals.searchQuery)) return;
     if (error.name === "TimeoutError") {
       return res.status(504).json({ error: "Upstream request timed out" });
     }

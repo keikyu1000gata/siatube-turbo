@@ -10,6 +10,61 @@ import {
 import { isRawResponseRequested } from "../shared/raw-response.js";
 import { createImageEncoder, imageConcurrency } from "../shared/image-base64.js";
 import { thumbnailModeMiddleware, setRelatedThumbnailIds } from "./thumbnail-mode.js";
+import { ladderStream } from "../turbo/instances.js";
+
+// YouTube直叩きが429等で死んだとき、Piped/Invidiousはしごのメタデータで動画情報を組み立てる。
+// タイトル・チャンネル・関連動画・サムネイルがこれで復活する (コメントは別APIで取得可能)。
+async function turboFallbackVideo(videoId, reason) {
+  try {
+    const result = await ladderStream(videoId, { kind: "auto" });
+    if (!result.ok || !result.stream) return null;
+    const s = result.stream;
+    const meta = s.meta || {};
+    const desc = meta.description || "";
+    const lines = desc.split(/\r?\n/).filter((line) => line.trim() !== "");
+    return {
+      id: videoId,
+      title: s.title || "",
+      views: meta.views != null ? `${Number(meta.views).toLocaleString("ja-JP")} 回視聴` : "",
+      relativeDate: meta.uploadDate || "",
+      likes: meta.likes != null ? Number(meta.likes).toLocaleString("ja-JP") : "",
+      thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      author: {
+        id: meta.uploaderId || "",
+        name: s.author || "",
+        subscribers: "",
+        thumbnail: meta.avatar || "",
+        collaborator: false,
+        collaborators: [],
+      },
+      description: {
+        text: desc,
+        formatted: desc.replace(/\n/g, "<br>"),
+        run0: lines[0] || "",
+        run1: lines[1] || "",
+        run2: lines[2] || "",
+        run3: lines[3] || "",
+      },
+      "Related-videos": {
+        relatedCount: (s.related || []).length,
+        nextContinuationToken: null,
+        relatedVideos: (s.related || []).map((item) => ({
+          type: "video",
+          videoId: item.videoId,
+          title: item.title,
+          channelName: item.author,
+          viewCountText: item.views != null ? `${Number(item.views).toLocaleString("ja-JP")} 回視聴` : "",
+          publishedTimeText: item.uploaded || "",
+          duration: item.duration ?? 0,
+          thumbnail: item.thumbnail,
+        })),
+      },
+      fallback: { source: { kind: s.kind, instance: s.instance }, reason, log: result.log },
+    };
+  } catch {
+    return null;
+  }
+}
 import {
   createResponseCacheMiddleware,
   ResponseCacheStore,
@@ -611,17 +666,14 @@ app.get(
       // ==========================================
 
       if (!response.ok) {
+        const reason = `Service unavailable (Status ${response.status})`;
+        const fallback = await turboFallbackVideo(videoId, reason);
+        if (fallback) return res.json(fallback);
         return res.json({
           id: videoId,
-
           unavailable: true,
-
-          reason:
-            `Service unavailable (Status ${response.status})`,
-
-          "Related-videos": {
-            relatedVideos: [],
-          },
+          reason,
+          "Related-videos": { relatedVideos: [] },
         });
       }
 
@@ -630,17 +682,13 @@ app.get(
       // ==========================================
 
       if (!initialData) {
+        const fallback = await turboFallbackVideo(videoId, "Failed to extract data");
+        if (fallback) return res.json(fallback);
         return res.json({
           id: videoId,
-
           unavailable: true,
-
-          reason:
-            "Failed to extract data",
-
-          "Related-videos": {
-            relatedVideos: [],
-          },
+          reason: "Failed to extract data",
+          "Related-videos": { relatedVideos: [] },
         });
       }
 
@@ -843,17 +891,13 @@ app.get(
           !primaryInfoRenderer ||
           !secondaryInfoRenderer
         ) {
+          const fallback = await turboFallbackVideo(videoId, "Video details not found");
+          if (fallback) return res.json(fallback);
           return res.json({
             id: videoId,
-
             unavailable: true,
-
-            reason:
-              "Video details not found",
-
-            "Related-videos": {
-              relatedVideos: [],
-            },
+            reason: "Video details not found",
+            "Related-videos": { relatedVideos: [] },
           });
         }
 
