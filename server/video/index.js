@@ -26,7 +26,7 @@ async function turboFallbackVideo(videoId, reason, res = null) {
         if (!search?.items?.some((item) => item.videoId === videoId)) return streamPromise;
         const grace = await Promise.race([
           streamPromise,
-          new Promise((resolve) => setTimeout(() => resolve(null), 2000)),
+          new Promise((resolve) => setTimeout(() => resolve(null), 700)),
         ]);
         return grace || { ok: false, stream: null, log: [], search };
       }),
