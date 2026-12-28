@@ -199,6 +199,20 @@ function heightOf(quality) {
   return match ? Number(match[1]) : 0;
 }
 
+
+// Pipedの画像プロキシURL (proxy.xxx/PATH?host=yt3.ggpht.com) を直接URLに戻す。
+// サーバー側の画像取得はYouTube系ホストだけ許可しているため、プロキシ経由だと弾かれる。
+export function unwrapPipedProxyUrl(url) {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.searchParams.get("host");
+    if (host && /(^|\.)(ytimg|youtube|ggpht|googleusercontent)\.com$/i.test(host)) {
+      return `https://${host}${parsed.pathname}`;
+    }
+  } catch {}
+  return url || "";
+}
+
 export function normalizePiped(data, instance) {
   if (!data || typeof data !== "object") return null;
   if (data.error) return null;
@@ -245,7 +259,7 @@ export function normalizePiped(data, instance) {
     livestream: !!data.livestream,
     meta: {
       uploaderId: String(data.uploaderUrl || "").match(/\/channel\/([\w-]+)/)?.[1] || "",
-      avatar: data.uploaderAvatar || "",
+      avatar: unwrapPipedProxyUrl(data.uploaderAvatar || ""),
       views: data.views ?? null,
       likes: data.likes ?? null,
       description: data.description || "",
