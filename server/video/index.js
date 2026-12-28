@@ -14,7 +14,7 @@ import { ladderStream } from "../turbo/instances.js";
 
 // YouTube直叩きが429等で死んだとき、Piped/Invidiousはしごのメタデータで動画情報を組み立てる。
 // タイトル・チャンネル・関連動画・サムネイルがこれで復活する (コメントは別APIで取得可能)。
-async function turboFallbackVideo(videoId, reason) {
+async function turboFallbackVideo(videoId, reason, res = null) {
   try {
     const result = await ladderStream(videoId, { kind: "auto" });
     if (!result.ok || !result.stream) return null;
@@ -22,7 +22,7 @@ async function turboFallbackVideo(videoId, reason) {
     const meta = s.meta || {};
     const desc = meta.description || "";
     const lines = desc.split(/\r?\n/).filter((line) => line.trim() !== "");
-    return {
+    const payload = {
       id: videoId,
       title: s.title || "",
       views: meta.views != null ? `${Number(meta.views).toLocaleString("ja-JP")} 回視聴` : "",
@@ -61,6 +61,29 @@ async function turboFallbackVideo(videoId, reason) {
       },
       fallback: { source: { kind: s.kind, instance: s.instance }, reason, log: result.log },
     };
+    // サムネイル・作者アイコンは通常経路と同じく画像モードに合わせる。
+    // txtモード (ブラウザからYouTube画像に届かない環境) ではサーバーで取得して埋め込む。
+    const mode = res?.locals?.thumbnailMode || "txt";
+    if (mode === "txt" && res?.locals?.imageScope) {
+      const scope = res.locals.imageScope;
+      const related = payload["Related-videos"].relatedVideos;
+      const jobs = [
+        processRelatedVideoThumbnails(related, mode, res.locals),
+        fetchImageAsBase64(`https://img.youtube.com/vi_webp/${videoId}/mqdefault.webp`, scope)
+          .then((b64) => { if (b64) payload.thumbnail = b64; }),
+      ];
+      if (payload.author.thumbnail) {
+        jobs.push(
+          fetchImageAsBase64(payload.author.thumbnail, scope)
+            .then((b64) => { if (b64) payload.author.thumbnail = b64; })
+        );
+      }
+      await Promise.allSettled(jobs);
+    } else if (mode === "url") {
+      setRelatedThumbnailIds(payload["Related-videos"].relatedVideos);
+      payload.thumbnail = videoId;
+    }
+    return payload;
   } catch {
     return null;
   }
@@ -667,7 +690,7 @@ app.get(
 
       if (!response.ok) {
         const reason = `Service unavailable (Status ${response.status})`;
-        const fallback = await turboFallbackVideo(videoId, reason);
+        const fallback = await turboFallbackVideo(videoId, reason, res);
         if (fallback) return res.json(fallback);
         return res.json({
           id: videoId,
@@ -682,7 +705,7 @@ app.get(
       // ==========================================
 
       if (!initialData) {
-        const fallback = await turboFallbackVideo(videoId, "Failed to extract data");
+        const fallback = await turboFallbackVideo(videoId, "Failed to extract data", res);
         if (fallback) return res.json(fallback);
         return res.json({
           id: videoId,
@@ -891,7 +914,7 @@ app.get(
           !primaryInfoRenderer ||
           !secondaryInfoRenderer
         ) {
-          const fallback = await turboFallbackVideo(videoId, "Video details not found");
+          const fallback = await turboFallbackVideo(videoId, "Video details not found", res);
           if (fallback) return res.json(fallback);
           return res.json({
             id: videoId,
