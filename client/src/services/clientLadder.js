@@ -119,11 +119,13 @@ export async function ladderDirect(videoId, { kind = "auto", skip = [], log = nu
   const lists = await fetchInstanceLists();
   const skipSet = new Set(skip);
   const kinds = kind === "piped" ? ["piped"] : kind === "invidious" ? ["invidious"] : ["piped", "invidious"];
+  // autoではPipedとInvidiousを交互に当てる (試行上限を片方で使い切らないため)
+  const perKind = kinds.map((k) => (lists[k] || [])
+    .filter((instance) => !skipSet.has(instance))
+    .map((instance) => ({ kind: k, instance })));
   const queue = [];
-  for (const k of kinds) {
-    for (const instance of lists[k] || []) {
-      if (!skipSet.has(instance)) queue.push({ kind: k, instance });
-    }
+  for (let i = 0; perKind.some((list) => i < list.length); i += 1) {
+    for (const list of perKind) if (list[i]) queue.push(list[i]);
   }
   log?.info("ブラウザ直接はしご", `サーバー経由がだめだったため、この回線から直接 ${Math.min(queue.length, maxAttempts)}件まで試します`);
   let tried = 0;

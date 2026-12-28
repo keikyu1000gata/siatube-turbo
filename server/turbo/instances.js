@@ -461,9 +461,12 @@ async function ladderStreamUncached(videoId, {
   const lists = instances || (await fetchInstances({ fetchImpl }));
   const skipSet = new Set(skip.map(cleanUrl).filter(Boolean));
   const kinds = kind === "piped" ? ["piped"] : kind === "invidious" ? ["invidious"] : ["piped", "invidious"];
+  // autoではPipedとInvidiousを交互に当てる。片方を全件試すと試行上限を
+  // 使い切って、生きているもう片方に届かないことがあるため。
+  const perKind = kinds.map((k) => orderInstances(k, lists[k] || [], skipSet).map((url) => ({ kind: k, instance: url })));
   const queue = [];
-  for (const k of kinds) {
-    for (const url of orderInstances(k, lists[k] || [], skipSet)) queue.push({ kind: k, instance: url });
+  for (let i = 0; perKind.some((list) => i < list.length); i += 1) {
+    for (const list of perKind) if (list[i]) queue.push(list[i]);
   }
 
   const log = [];

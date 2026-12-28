@@ -10,14 +10,64 @@ import {
 import { isRawResponseRequested } from "../shared/raw-response.js";
 import { createImageEncoder, imageConcurrency } from "../shared/image-base64.js";
 import { thumbnailModeMiddleware, setRelatedThumbnailIds } from "./thumbnail-mode.js";
-import { ladderStream } from "../turbo/instances.js";
+import { ladderStream, ladderSearch } from "../turbo/instances.js";
 
 // YouTube直叩きが429等で死んだとき、Piped/Invidiousはしごのメタデータで動画情報を組み立てる。
 // タイトル・チャンネル・関連動画・サムネイルがこれで復活する (コメントは別APIで取得可能)。
 async function turboFallbackVideo(videoId, reason, res = null) {
   try {
     const result = await ladderStream(videoId, { kind: "auto" });
-    if (!result.ok || !result.stream) return null;
+    if (!result.ok || !result.stream) {
+      // ストリーム抽出が全滅でも、検索はしごは生きていることが多い。
+      // 動画IDで検索してタイトル・チャンネル・関連候補だけでも復活させる。
+      const search = await ladderSearch(videoId);
+      const hit = search.items?.find((item) => item.videoId === videoId);
+      if (!hit) return null;
+      const related = search.items.filter((item) => item.videoId !== videoId).slice(0, 20);
+      const payload = {
+        id: videoId,
+        title: hit.title || "",
+        views: hit.views != null ? `${Number(hit.views).toLocaleString("ja-JP")} 回視聴` : "",
+        relativeDate: hit.uploaded || "",
+        likes: "",
+        thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        author: {
+          id: hit.channelId || "",
+          name: hit.author || "",
+          subscribers: "",
+          thumbnail: "",
+          collaborator: false,
+          collaborators: [],
+        },
+        description: { text: "", formatted: "", run0: "", run1: "", run2: "", run3: "" },
+        "Related-videos": {
+          relatedCount: related.length,
+          nextContinuationToken: null,
+          relatedVideos: related.map((item) => ({
+            type: "video",
+            videoId: item.videoId,
+            title: item.title,
+            channelName: item.author,
+            viewCountText: item.views != null ? `${Number(item.views).toLocaleString("ja-JP")} 回視聴` : "",
+            publishedTimeText: item.uploaded || "",
+            duration: item.duration ?? 0,
+            thumbnail: item.thumbnail,
+          })),
+        },
+        fallback: { source: search.source, reason, log: [...(result.log || []), ...(search.log || [])] },
+      };
+      const mode = res?.locals?.thumbnailMode || "txt";
+      if (mode === "txt" && res?.locals?.imageScope) {
+        const scope = res.locals.imageScope;
+        const b64 = await fetchImageAsBase64(`https://img.youtube.com/vi_webp/${videoId}/mqdefault.webp`, scope).catch(() => null);
+        if (b64) payload.thumbnail = b64;
+        await processRelatedVideoThumbnails(payload["Related-videos"].relatedVideos, mode, res.locals).catch(() => {});
+      } else if (mode === "url") {
+        setRelatedThumbnailIds(payload["Related-videos"].relatedVideos);
+        payload.thumbnail = videoId;
+      }
+      return payload;
+    }
     const s = result.stream;
     const meta = s.meta || {};
     const desc = meta.description || "";
@@ -693,6 +743,7 @@ app.get(
         const reason = `Service unavailable (Status ${response.status})`;
         const fallback = await turboFallbackVideo(videoId, reason, res);
         if (fallback) return res.json(fallback);
+        res.locals.skipResponseCache = true;
         return res.json({
           id: videoId,
           unavailable: true,
@@ -708,6 +759,7 @@ app.get(
       if (!initialData) {
         const fallback = await turboFallbackVideo(videoId, "Failed to extract data", res);
         if (fallback) return res.json(fallback);
+        res.locals.skipResponseCache = true;
         return res.json({
           id: videoId,
           unavailable: true,
@@ -917,6 +969,7 @@ app.get(
         ) {
           const fallback = await turboFallbackVideo(videoId, "Video details not found", res);
           if (fallback) return res.json(fallback);
+          res.locals.skipResponseCache = true;
           return res.json({
             id: videoId,
             unavailable: true,
