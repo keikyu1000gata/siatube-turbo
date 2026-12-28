@@ -9,7 +9,7 @@ import {
 } from "../shared/youtube-request-config.js";
 import { isRawResponseRequested } from "../shared/raw-response.js";
 import { withRequestLimits } from "../shared/request-limits.js";
-import { ladderSearch } from "../turbo/instances.js";
+import { ladderSearch, noteYouTubeDirectFailure, youTubeDirectCoolingDown } from "../turbo/instances.js";
 
 function formatDuration(sec) {
   if (sec == null || !Number.isFinite(Number(sec))) return "";
@@ -66,6 +66,11 @@ app.get(["/api/search", "/api/search/:q"], imageModeMiddleware, withRequestLimit
     res.locals.searchQuery = q;
     const token = req.query.token;
 
+    // YouTube直叩きが制限中なら、待たずに最初からはしご検索へ
+    if (q && !token && youTubeDirectCoolingDown()) {
+      if (await searchFallback(req, res, q)) return;
+    }
+
     if (!q && !token) {
       return res.status(400).json({
         error: "Bad Request",
@@ -113,6 +118,7 @@ app.get(["/api/search", "/api/search/:q"], imageModeMiddleware, withRequestLimit
     const response = { status: local.status, data: raw || !data ? data : extractYouTubeData(data) };
 
     if (response.status < 200 || response.status >= 300) {
+      noteYouTubeDirectFailure();
       console.error(`YouTube API responded with status: ${response.status}`);
       if (await searchFallback(req, res, q)) return;
       return res.status(502).json({

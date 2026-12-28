@@ -582,16 +582,21 @@ export async function ladderSearch(query, {
   timeoutMs = 6000,
   shortsOnly = false,
 } = {}) {
+  const cacheKey = `${shortsOnly ? "shorts" : "search"}:${query}`;
+  const hit = searchCache.get(cacheKey);
+  if (!instances && hit && Date.now() - hit.at < SEARCH_CACHE_MS) {
+    return { ...hit.result, cached: true };
+  }
   const lists = instances || (await fetchInstances({ fetchImpl }));
-  const queue = [
-    ...orderInstances("piped", lists.piped || [], new Set()).map((instance) => ({ kind: "piped", instance })),
-    ...orderInstances("invidious", lists.invidious || [], new Set()).map((instance) => ({ kind: "invidious", instance })),
-  ];
+  const perKind = ["piped", "invidious"].map((kind) =>
+    orderInstances(kind, lists[kind] || [], new Set()).map((instance) => ({ kind, instance })));
+  const queue = [];
+  for (let i = 0; perKind.some((list) => i < list.length); i += 1) {
+    for (const list of perKind) if (list[i]) queue.push(list[i]);
+  }
   const log = [];
   let attempts = 0;
-  for (const { kind, instance } of queue) {
-    if (attempts >= maxAttempts) break;
-    attempts += 1;
+  const attemptOne = async ({ kind, instance }) => {
     const started = Date.now();
     const path =
       kind === "piped"
@@ -608,35 +613,61 @@ export async function ladderSearch(query, {
       try { json = JSON.parse(text); } catch {}
       const ms = Date.now() - started;
       if (!res.ok || !json) {
-        log.push({ kind, instance, ok: false, status: res.status, ms, reason: classifyHttpFailure(res.status, text) });
         cooldownUntil.set(instance, Date.now() + COOLDOWN_MS);
-        continue;
+        return { ok: false, log: { kind, instance, ok: false, status: res.status, ms, reason: classifyHttpFailure(res.status, text) } };
       }
       const rawItems = kind === "piped" ? json.items || [] : Array.isArray(json) ? json : [];
       const items = rawItems
         .map((item) => (kind === "piped" ? normalizePipedSearchItem(item) : normalizeInvidiousSearchItem(item)))
         .filter(Boolean)
-        // ショートは最大3分。長さ不明のものは残す。
         .filter((item) => !shortsOnly || item.duration == null || item.duration <= 183);
       if (!items.length) {
-        log.push({ kind, instance, ok: false, status: res.status, ms, reason: shortsOnly ? "検索結果にショート相当の動画がなかった" : "検索結果が空だった" });
-        continue;
+        return { ok: false, log: { kind, instance, ok: false, status: res.status, ms, reason: shortsOnly ? "検索結果にショート相当の動画がなかった" : "検索結果が空だった" } };
       }
-      log.push({ kind, instance, ok: true, status: res.status, ms, reason: `${items.length}件取得` });
-      lastGood[kind] = instance;
-      return { ok: true, items, source: { kind, instance }, log };
+      return { ok: true, items, source: { kind, instance }, log: { kind, instance, ok: true, status: res.status, ms, reason: `${items.length}件取得` } };
     } catch (error) {
-      log.push({ kind, instance, ok: false, status: null, ms: Date.now() - started, reason: describeError(error) });
       cooldownUntil.set(instance, Date.now() + COOLDOWN_MS);
+      return { ok: false, log: { kind, instance, ok: false, status: null, ms: Date.now() - started, reason: describeError(error) } };
+    }
+  };
+  // 既知の良インスタンスが先頭なら単独、以降は3件並行で当てる
+  for (let i = 0; i < queue.length && attempts < maxAttempts;) {
+    const solo = i === 0 && (KNOWN_GOOD.has(queue[0].instance) || lastGood[queue[0].kind] === queue[0].instance);
+    const batch = queue.slice(i, i + (solo ? 1 : 3)).slice(0, maxAttempts - attempts);
+    i += batch.length;
+    attempts += batch.length;
+    const results = await Promise.all(batch.map(attemptOne));
+    for (const r of results) log.push(r.log);
+    const winner = results.find((r) => r.ok);
+    if (winner) {
+      lastGood[winner.source.kind] = winner.source.instance;
+      const result = { ok: true, items: winner.items, source: winner.source, log };
+      if (!instances) searchCache.set(cacheKey, { at: Date.now(), result });
+      return result;
     }
   }
   return { ok: false, items: [], source: null, log, reason: "どのインスタンスからも検索結果を取得できませんでした" };
 }
+
+// YouTube直叩きが429等で死んでいる間は、直叩きを飛ばして最初から
+// はしごへ行く (毎回数秒待ってから失敗するのを避ける高速化)。
+let directCooldownUntil = 0;
+export function noteYouTubeDirectFailure() {
+  directCooldownUntil = Date.now() + 10 * 60 * 1000;
+}
+export function youTubeDirectCoolingDown() {
+  return Date.now() < directCooldownUntil;
+}
+
+const searchCache = new Map();
+const SEARCH_CACHE_MS = 5 * 60 * 1000;
 
 export function _resetTurboStateForTests() {
   cache = null;
   streamCache.clear();
   inflight.clear();
   cooldownUntil.clear();
+  searchCache.clear();
+  directCooldownUntil = 0;
   lastGood = { piped: null, invidious: null };
 }

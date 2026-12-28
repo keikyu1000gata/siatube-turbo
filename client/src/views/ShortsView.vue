@@ -131,8 +131,13 @@ function setVideoRef(index, el) {
   else videoRefs.delete(index);
 }
 
+// 設定の再生モードをショートにも効かせる
+function playbackMode() {
+  try { return localStorage.getItem("defaultPlaybackMode") || "turbo-auto"; } catch { return "turbo-auto"; }
+}
 function embedSrc(item) {
-  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.videoId)}?autoplay=1&mute=${muted.value ? 1 : 0}&loop=1&playlist=${encodeURIComponent(item.videoId)}&rel=0&playsinline=1`;
+  const host = playbackMode() === "1" ? "www.youtube.com" : "www.youtube-nocookie.com";
+  return `https://${host}/embed/${encodeURIComponent(item.videoId)}?autoplay=1&mute=${muted.value ? 1 : 0}&loop=1&playlist=${encodeURIComponent(item.videoId)}&rel=0&playsinline=1`;
 }
 
 async function loadFeed(reset = false) {
@@ -208,22 +213,38 @@ async function ensurePlayer(index) {
   if (!players[index]) players[index] = { url: "", embed: false, loading: false, note: "", skipped: [] };
   const player = players[index];
   if (player.url || player.embed || player.loading) return;
+  const mode = playbackMode();
+  if (mode === "1" || mode === "nocookie") {
+    // 埋め込み設定なら、はしごせず最初から埋め込みで再生する
+    player.embed = true;
+    player.note = mode === "1" ? "通常埋め込み (設定)" : "nocookie埋め込み (設定)";
+    log.info("ショート再生", `${item.videoId} は${player.note}`);
+    return;
+  }
   player.loading = true;
   player.note = "インスタンスをはしご中…";
   try {
-    const params = new URLSearchParams({ kind: "auto" });
+    const kind = mode === "piped" || mode === "invidious" ? mode : "auto";
+    const params = new URLSearchParams({ kind });
     if (player.skipped.length) params.set("skip", player.skipped.join(","));
     const res = await fetch(`/api/turbo/stream/${encodeURIComponent(item.videoId)}?${params}`);
     const data = await res.json();
     log.ingestAttempts(data.log);
     let stream = data.stream;
-    let entry = stream?.muxed?.[0] || stream?.video?.[stream.video.length - 1] || null;
+    const pickEntry = (s) => {
+      if (!s) return null;
+      if (mode === "audio") return s.audio?.[0] || s.muxed?.[s.muxed.length - 1] || null;
+      if (mode === "lite") return s.muxed?.[s.muxed.length - 1] || s.video?.[s.video.length - 1] || null;
+      if (mode === "max") return s.video?.[0] || s.muxed?.[0] || null;
+      return s.muxed?.[0] || s.video?.[s.video.length - 1] || null;
+    };
+    let entry = pickEntry(stream);
     if (!data.ok || !entry) {
       // サーバーIPが429等で制限されている場合はブラウザ直接はしご
-      const direct = await ladderDirect(item.videoId, { kind: "auto", skip: player.skipped, log, maxAttempts: 8 });
+      const direct = await ladderDirect(item.videoId, { kind, skip: player.skipped, log, maxAttempts: 8 });
       if (direct.ok) {
         stream = direct.stream;
-        entry = stream.muxed?.[0] || stream.video?.[stream.video.length - 1] || null;
+        entry = pickEntry(stream);
       }
     }
     if (!entry) {

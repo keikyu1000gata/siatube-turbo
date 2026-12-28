@@ -10,17 +10,31 @@ import {
 import { isRawResponseRequested } from "../shared/raw-response.js";
 import { createImageEncoder, imageConcurrency } from "../shared/image-base64.js";
 import { thumbnailModeMiddleware, setRelatedThumbnailIds } from "./thumbnail-mode.js";
-import { ladderStream, ladderSearch } from "../turbo/instances.js";
+import { ladderStream, ladderSearch, noteYouTubeDirectFailure, youTubeDirectCoolingDown } from "../turbo/instances.js";
 
 // YouTube直叩きが429等で死んだとき、Piped/Invidiousはしごのメタデータで動画情報を組み立てる。
 // タイトル・チャンネル・関連動画・サムネイルがこれで復活する (コメントは別APIで取得可能)。
 async function turboFallbackVideo(videoId, reason, res = null) {
   try {
-    const result = await ladderStream(videoId, { kind: "auto" });
+    // ストリーム抽出とID検索を並行に走らせ、検索が先に当たったら
+    // 抽出の完了を少しだけ待って、だめなら検索結果で返す (高速化)
+    const streamPromise = ladderStream(videoId, { kind: "auto" });
+    const searchPromise = ladderSearch(videoId).catch(() => null);
+    let result = await Promise.race([
+      streamPromise,
+      searchPromise.then(async (search) => {
+        if (!search?.items?.some((item) => item.videoId === videoId)) return streamPromise;
+        const grace = await Promise.race([
+          streamPromise,
+          new Promise((resolve) => setTimeout(() => resolve(null), 2000)),
+        ]);
+        return grace || { ok: false, stream: null, log: [], search };
+      }),
+    ]);
     if (!result.ok || !result.stream) {
       // ストリーム抽出が全滅でも、検索はしごは生きていることが多い。
       // 動画IDで検索してタイトル・チャンネル・関連候補だけでも復活させる。
-      const search = await ladderSearch(videoId);
+      const search = result.search || (await searchPromise) || (await ladderSearch(videoId));
       const hit = search.items?.find((item) => item.videoId === videoId);
       if (!hit) return null;
       const related = search.items.filter((item) => item.videoId !== videoId).slice(0, 20);
@@ -548,6 +562,11 @@ app.get(
     const requestSignal = res.locals.requestSignal;
     const imageScope = createImageScope(encodeVideoImage, { signal: requestSignal });
     res.locals.imageScope = imageScope;
+    // YouTube直叩きが制限中なら、watchページ取得を飛ばしてはしご情報へ直行
+    if (!continuationToken && !raw && youTubeDirectCoolingDown()) {
+      const fallback = await turboFallbackVideo(videoId, "YouTube direct cooling down (429)", res);
+      if (fallback) return res.json(fallback);
+    }
     try {
       const requestHeaders =
         REQUEST_HEADERS;
@@ -740,6 +759,7 @@ app.get(
       // ==========================================
 
       if (!response.ok) {
+        noteYouTubeDirectFailure();
         const reason = `Service unavailable (Status ${response.status})`;
         const fallback = await turboFallbackVideo(videoId, reason, res);
         if (fallback) return res.json(fallback);
