@@ -313,7 +313,9 @@ const processRelatedVideoThumbnails = async (relatedVideos, mode, cacheState) =>
     thumbnailsToProcess.length
   );
 
-  await Promise.all(
+  // 関連サムネの埋め込みで全体を待たせない。2.5秒で打ち切り、
+  // 間に合わなかった分はサムネなしで返す (高速化)。
+  const workers = Promise.all(
     Array.from({ length: workerCount }, async () => {
       while (nextIndex < thumbnailsToProcess.length) {
         if (cacheState.imageScope.exhausted) { cacheState.skipResponseCache = true; return; }
@@ -338,6 +340,17 @@ const processRelatedVideoThumbnails = async (relatedVideos, mode, cacheState) =>
       }
     })
   );
+  await Promise.race([
+    workers,
+    new Promise((resolve) => setTimeout(resolve, 2500)),
+  ]);
+  for (const rv of thumbnailsToProcess) {
+    if (typeof rv.thumbnail === "string" && rv.thumbnail.startsWith("http")) {
+      rv.thumbnail = "";
+      if (Array.isArray(rv.thumbnails)) rv.thumbnails = [];
+      cacheState.skipResponseCache = true;
+    }
+  }
 };
 
 /**
