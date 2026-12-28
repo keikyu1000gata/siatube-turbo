@@ -39,6 +39,7 @@ import StreamType2 from "./StreamType2.vue";
 import StreamType3 from "./StreamType3.vue";
 import TurboPlayer from "./TurboPlayer.vue";
 import { isTurboMode } from "@/config/playbackModes.js";
+import { loadDefaultPlayback } from "@/services/storage/settingsManager.js";
 
 // props
 const props = defineProps({
@@ -58,7 +59,7 @@ function getDefaultStreamType() {
       return props.streamType;
     }
     // localStorage から読み込む
-    const fromStorage = localStorage.getItem("defaultPlaybackMode");
+    const fromStorage = loadDefaultPlayback();
     if (fromStorage) {
       return fromStorage;
     }

@@ -3,7 +3,7 @@
     <div v-if="loading && !items.length" class="shorts-state" role="status">
       <span class="shorts-spinner" aria-hidden="true"></span>
       <p>ショートを読み込み中…</p>
-      <p class="shorts-state-note">Piped / Invidious 公開インスタンスをはしごしています</p>
+      <p class="shorts-state-note">ショート一覧を取得しています（再生方式: {{ modeLabel }}）</p>
     </div>
     <div v-else-if="error && !items.length" class="shorts-state" role="alert">
       <p class="shorts-error-title">ショート一覧を取得できませんでした</p>
@@ -103,6 +103,8 @@ import { createPlaybackLog, describeMediaError, hostOf } from "@/services/playba
 import { search as searchSiaTube } from "@/services/api/siatubeApi.js";
 import { normalizeSearchItems } from "@/services/api/siatubeAdapters.js";
 import { ladderDirect } from "@/services/clientLadder.js";
+import { loadDefaultPlayback } from "@/services/storage/settingsManager.js";
+import { playbackModeLabel } from "@/config/playbackModes.js";
 
 const log = createPlaybackLog();
 const logEntries = ref([]);
@@ -133,8 +135,10 @@ function setVideoRef(index, el) {
 
 // 設定の再生モードをショートにも効かせる
 function playbackMode() {
-  try { return localStorage.getItem("defaultPlaybackMode") || "turbo-auto"; } catch { return "turbo-auto"; }
+  // 設定はJSON文字列で保存されているため、専用ローダーで読む
+  try { return loadDefaultPlayback() || "turbo-auto"; } catch { return "turbo-auto"; }
 }
+const modeLabel = playbackModeLabel(playbackMode());
 function embedSrc(item) {
   const host = playbackMode() === "1" ? "www.youtube.com" : "www.youtube-nocookie.com";
   return `https://${host}/embed/${encodeURIComponent(item.videoId)}?autoplay=1&mute=${muted.value ? 1 : 0}&loop=1&playlist=${encodeURIComponent(item.videoId)}&rel=0&playsinline=1`;
@@ -217,7 +221,7 @@ async function ensurePlayer(index) {
   if (mode === "1" || mode === "nocookie") {
     // 埋め込み設定なら、はしごせず最初から埋め込みで再生する
     player.embed = true;
-    player.note = mode === "1" ? "通常埋め込み (設定)" : "nocookie埋め込み (設定)";
+    player.note = mode === "1" ? "埋め込み再生中（設定: 通常）" : "埋め込み再生中（設定: nocookie）";
     log.info("ショート再生", `${item.videoId} は${player.note}`);
     return;
   }

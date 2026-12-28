@@ -1,6 +1,6 @@
 {
   "name": "siatube-turbo",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "type": "module",
   "engines": {
     "node": "^20.19.0 || >=22.12.0",
