@@ -67,18 +67,19 @@ async function turboFallbackVideo(videoId, reason, res = null) {
     if (mode === "txt" && res?.locals?.imageScope) {
       const scope = res.locals.imageScope;
       const related = payload["Related-videos"].relatedVideos;
-      const jobs = [
-        processRelatedVideoThumbnails(related, mode, res.locals),
+      // 作者アイコンとメインサムネを先に確保する (関連20件が画像予算を使い切る前に)
+      const priorityJobs = [
         fetchImageAsBase64(`https://img.youtube.com/vi_webp/${videoId}/mqdefault.webp`, scope)
           .then((b64) => { if (b64) payload.thumbnail = b64; }),
       ];
       if (payload.author.thumbnail) {
-        jobs.push(
+        priorityJobs.push(
           fetchImageAsBase64(payload.author.thumbnail, scope)
             .then((b64) => { if (b64) payload.author.thumbnail = b64; })
         );
       }
-      await Promise.allSettled(jobs);
+      await Promise.allSettled(priorityJobs);
+      await processRelatedVideoThumbnails(related, mode, res.locals).catch(() => {});
     } else if (mode === "url") {
       setRelatedThumbnailIds(payload["Related-videos"].relatedVideos);
       payload.thumbnail = videoId;
