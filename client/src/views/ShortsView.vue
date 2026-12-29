@@ -43,8 +43,11 @@
             @playing="onPlaying(index)"
           ></video>
           <iframe
-            v-else-if="players[index]?.embed && index === activeIndex"
+            v-else-if="players[index]?.embed && (index === activeIndex || index === activeIndex + 1)"
             class="short-video"
+            :class="{ 'short-embed-preload': index !== activeIndex }"
+            :ref="(el) => setEmbedRef(index, el)"
+            @load="onEmbedLoad(index)"
             :src="embedSrc(item)"
             title="ショート動画"
             allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
@@ -125,8 +128,24 @@ const pausedIndex = ref(-1);
 const scrollerRef = ref(null);
 const videoRefs = new Map();
 let observer = null;
-const queries = ["#shorts", "ショート動画", "#shorts 人気", "shorts funny"];
+const queries = ["#shorts 日本語", "ショート動画 人気", "#shorts 日本", "面白い ショート動画", "#shorts バズった", "日本のショート動画"];
 let queryCursor = 0;
+
+const embedRefs = new Map();
+function setEmbedRef(index, el) {
+  if (el) embedRefs.set(index, el);
+  else embedRefs.delete(index);
+}
+function embedCommand(index, func) {
+  const frame = embedRefs.get(index);
+  frame?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: [] }), "*");
+}
+function onEmbedLoad(index) {
+  // 事前読み込み分は再生を止めて待機させ、スワイプ時に即再生する
+  if (index !== activeIndex.value) {
+    setTimeout(() => embedCommand(index, "pauseVideo"), 300);
+  }
+}
 
 function setVideoRef(index, el) {
   if (el) videoRefs.set(index, el);
@@ -139,6 +158,15 @@ function playbackMode() {
   try { return loadDefaultPlayback() || "turbo-auto"; } catch { return "turbo-auto"; }
 }
 const modeLabel = playbackModeLabel(playbackMode());
+// 日本語タイトル/チャンネルを優先する簡易アルゴリズム
+function rankJapanese(list) {
+  const jp = /[\u3040-\u30ff\u4e00-\u9fff]/;
+  return list
+    .map((item, i) => ({ item, score: (jp.test(item.title || "") ? 2 : 0) + (jp.test(item.author || "") ? 1 : 0), i }))
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .map(({ item }) => item);
+}
+
 function embedSrc(item) {
   const host = playbackMode() === "1" ? "www.youtube.com" : "www.youtube-nocookie.com";
   const params = new URLSearchParams({
@@ -153,6 +181,7 @@ function embedSrc(item) {
     iv_load_policy: "3",
     fs: "0",
     disablekb: "1",
+    enablejsapi: "1",
   });
   return `https://${host}/embed/${encodeURIComponent(item.videoId)}?${params}`;
 }
@@ -172,7 +201,7 @@ async function loadFeed(reset = false) {
       throw new Error(data.reason || "ショートが見つかりませんでした");
     }
     const known = new Set(items.value.map((i) => i.videoId));
-    const fresh = data.items.filter((i) => !known.has(i.videoId));
+    const fresh = rankJapanese(data.items.filter((i) => !known.has(i.videoId)));
     items.value = reset ? data.items : [...items.value, ...fresh];
     log.ok("ショート取得", `${data.source.kind} / ${hostOf(data.source.instance)} から${fresh.length}件追加`);
     if (fresh.length < 8) {
@@ -310,10 +339,10 @@ function activate(index) {
   activeIndex.value = index;
   pauseOthers(index);
   ensurePlayer(index);
-  // 次も先読みしておくとスワイプが滑らか。
-  // ただし埋め込み設定ではiframeを増やすだけ重くなるので先読みしない。
-  const mode = playbackMode();
-  if (mode !== "1" && mode !== "nocookie" && index + 1 < items.value.length) ensurePlayer(index + 1);
+  // 次も先読みしておくとスワイプが滑らか (埋め込みでも次1枚だけ事前読み込み)
+  if (index + 1 < items.value.length) ensurePlayer(index + 1);
+  embedCommand(index, "playVideo");
+  embedCommand(index - 1, "pauseVideo");
   playIndex(index);
   // 残り少なくなったら追加取得
   if (index >= items.value.length - 3) loadFeed(false);
@@ -406,19 +435,31 @@ onMounted(() => {
     link.href = host;
     document.head.appendChild(link);
   }
+  document.body.classList.add("shorts-fullscreen");
   document.title = "ショート - しあtube Turbo";
   loadFeed(true);
 });
 onBeforeUnmount(() => {
+  document.body.classList.remove("shorts-fullscreen");
   observer?.disconnect();
   pauseOthers(-1);
 });
 </script>
 
 <style scoped>
+/* 本家のように全画面。下のメニューバーだけ残す */
+:global(body.shorts-fullscreen #app) { padding-top: 0 !important; }
+:global(body.shorts-fullscreen .header-wrapper) { display: none !important; }
+:global(body.shorts-fullscreen .app-content) { margin-left: 0 !important; }
+@media (min-width: 790px) {
+  :global(body.shorts-fullscreen .sidebar) { display: none !important; }
+}
 .shorts-page {
-  height: calc(100dvh - 52px);
+  height: calc(100dvh - 76px - env(safe-area-inset-bottom, 0px));
   background: #000;
+}
+@media (min-width: 790px) {
+  .shorts-page { height: 100dvh; }
 }
 .shorts-scroller {
   height: 100%;
@@ -439,18 +480,17 @@ onBeforeUnmount(() => {
 }
 .short-frame {
   position: relative;
+  width: 100%;
   height: 100%;
-  aspect-ratio: 9 / 16;
-  max-width: 100%;
   background: #111;
   overflow: hidden;
 }
+.short-embed-preload { visibility: hidden; }
 @media (min-width: 790px) {
   .short-frame {
-    height: min(100%, calc((100vw - 250px) * 16 / 9));
-    border-radius: 16px;
-    margin: 12px 0;
-    height: calc(100% - 24px);
+    width: auto;
+    aspect-ratio: 9 / 16;
+    max-width: 100%;
   }
 }
 .short-video {
