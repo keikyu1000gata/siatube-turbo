@@ -43,7 +43,7 @@
             @playing="onPlaying(index)"
           ></video>
           <iframe
-            v-else-if="players[index]?.embed"
+            v-else-if="players[index]?.embed && index === activeIndex"
             class="short-video"
             :src="embedSrc(item)"
             title="ショート動画"
@@ -141,7 +141,20 @@ function playbackMode() {
 const modeLabel = playbackModeLabel(playbackMode());
 function embedSrc(item) {
   const host = playbackMode() === "1" ? "www.youtube.com" : "www.youtube-nocookie.com";
-  return `https://${host}/embed/${encodeURIComponent(item.videoId)}?autoplay=1&mute=${muted.value ? 1 : 0}&loop=1&playlist=${encodeURIComponent(item.videoId)}&rel=0&playsinline=1`;
+  const params = new URLSearchParams({
+    autoplay: "1",
+    mute: muted.value ? "1" : "0",
+    loop: "1",
+    playlist: item.videoId,
+    rel: "0",
+    playsinline: "1",
+    controls: "0",
+    modestbranding: "1",
+    iv_load_policy: "3",
+    fs: "0",
+    disablekb: "1",
+  });
+  return `https://${host}/embed/${encodeURIComponent(item.videoId)}?${params}`;
 }
 
 async function loadFeed(reset = false) {
@@ -297,8 +310,10 @@ function activate(index) {
   activeIndex.value = index;
   pauseOthers(index);
   ensurePlayer(index);
-  // 次も先読みしておくとスワイプが滑らか
-  if (index + 1 < items.value.length) ensurePlayer(index + 1);
+  // 次も先読みしておくとスワイプが滑らか。
+  // ただし埋め込み設定ではiframeを増やすだけ重くなるので先読みしない。
+  const mode = playbackMode();
+  if (mode !== "1" && mode !== "nocookie" && index + 1 < items.value.length) ensurePlayer(index + 1);
   playIndex(index);
   // 残り少なくなったら追加取得
   if (index >= items.value.length - 3) loadFeed(false);
@@ -384,6 +399,13 @@ function setupObserver() {
 }
 
 onMounted(() => {
+  // 埋め込み先へ先に接続しておくと最初の再生が速い
+  for (const host of ["https://www.youtube-nocookie.com", "https://www.youtube.com", "https://i.ytimg.com"]) {
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = host;
+    document.head.appendChild(link);
+  }
   document.title = "ショート - しあtube Turbo";
   loadFeed(true);
 });

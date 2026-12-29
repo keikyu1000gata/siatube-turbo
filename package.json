@@ -1,6 +1,6 @@
 {
   "name": "siatube-turbo",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "description": "しあtube Turbo - しあTube改造版。ショートのスワイプ再生、Piped/Invidious公開インスタンス自動はしご、多数の再生モード、再生ログ付き。",
   "scripts": {
     "start": "node server/index.js",
