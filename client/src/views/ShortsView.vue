@@ -28,6 +28,7 @@
         :aria-label="item.title"
       >
         <div class="short-frame">
+          <img class="short-video short-poster" :src="posterSrc(item)" :alt="item.title" loading="lazy" />
           <video
             v-if="players[index]?.url"
             :ref="(el) => setVideoRef(index, el)"
@@ -54,8 +55,7 @@
             allowfullscreen
             referrerpolicy="strict-origin-when-cross-origin"
           ></iframe>
-          <img v-else class="short-video short-poster" :src="item.thumbnail" :alt="item.title" />
-          <div v-if="players[index]?.loading" class="short-loading" role="status">
+          <div v-if="players[index]?.loading || (players[index]?.embed && index === activeIndex && !players[index]?.embedLoaded)" class="short-loading" role="status">
             <span class="shorts-spinner" aria-hidden="true"></span>
           </div>
           <button
@@ -68,6 +68,21 @@
             <svg viewBox="0 0 24 24" width="44" height="44" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
           </button>
 
+          <div
+            v-if="players[index]?.embed && index === activeIndex"
+            class="short-embed-tap"
+            @click="toggleEmbedPlay(index)"
+          ></div>
+          <button
+            v-if="players[index]?.embed && pausedIndex === index"
+            type="button"
+            class="short-play-indicator"
+            aria-label="再生"
+            @click="toggleEmbedPlay(index)"
+          >
+            <svg viewBox="0 0 24 24" width="44" height="44" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          </button>
+
           <div class="short-meta">
             <p class="short-author">{{ item.author }}</p>
             <p class="short-title">{{ item.title }}</p>
@@ -75,6 +90,14 @@
           </div>
 
           <div class="short-actions">
+            <button type="button" :aria-label="liked.has(item.videoId) ? 'いいねを取り消す' : 'いいね'" @click="toggleLike(item)">
+              <svg viewBox="0 0 24 24" width="24" height="24" :fill="liked.has(item.videoId) ? '#ff0033' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12H4a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1h3Zm0 0 4.2-7.2c1.6 0 2.8 1.3 2.6 2.9L13 10h6.4a2 2 0 0 1 2 2.4l-1.2 7A2 2 0 0 1 18.2 21H7"/></svg>
+              <span>いいね</span>
+            </button>
+            <button type="button" aria-label="コメントを開く" @click="openComments(item)">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 1 1 16.1-3.8Z"/></svg>
+              <span>コメント</span>
+            </button>
             <button type="button" :aria-label="muted ? '音声をオン' : 'ミュート'" @click="toggleMute">
               <svg v-if="muted" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none" /><path d="m16 9 5 6M21 9l-5 6" /></svg>
               <svg v-else viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.4 9.4 0 0 1 0 13" /></svg>
@@ -96,6 +119,23 @@
         <button type="button" class="shorts-retry" @click="loadMore">別のショートをはしご取得</button>
       </div>
     </div>
+
+    <div v-if="commentsOpen" class="short-comments" role="dialog" aria-label="コメント">
+      <div class="short-comments-head">
+        <strong>コメント{{ commentTotal != null ? ` ${commentTotal}件` : "" }}</strong>
+        <button type="button" aria-label="コメントを閉じる" @click="commentsOpen = false">✕</button>
+      </div>
+      <p v-if="commentsLoading" class="short-comments-state">読み込み中…</p>
+      <p v-else-if="commentsError" class="short-comments-state">{{ commentsError }}</p>
+      <p v-else-if="!commentList.length" class="short-comments-state">コメントが見つかりませんでした</p>
+      <ul v-else class="short-comments-list">
+        <li v-for="(c, i) in commentList" :key="c.id || i">
+          <p class="short-comment-author">{{ c.author }} <span>{{ c.date }}</span></p>
+          <p class="short-comment-text">{{ c.text }}</p>
+          <p v-if="c.likes" class="short-comment-likes">いいね {{ c.likes }}</p>
+        </li>
+      </ul>
+    </div>
   </div>
 </template>
 
@@ -103,8 +143,8 @@
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import PlaybackLogPanel from "@/components/player/PlaybackLogPanel.vue";
 import { createPlaybackLog, describeMediaError, hostOf } from "@/services/playbackLog.js";
-import { search as searchSiaTube } from "@/services/api/siatubeApi.js";
-import { normalizeSearchItems } from "@/services/api/siatubeAdapters.js";
+import { search as searchSiaTube, comments as fetchCommentsApi } from "@/services/api/siatubeApi.js";
+import { normalizeSearchItems, normalizeComment } from "@/services/api/siatubeAdapters.js";
 import { ladderDirect } from "@/services/clientLadder.js";
 import { loadDefaultPlayback } from "@/services/storage/settingsManager.js";
 import { playbackModeLabel } from "@/config/playbackModes.js";
@@ -125,6 +165,41 @@ const error = ref("");
 const muted = ref(true);
 const activeIndex = ref(0);
 const pausedIndex = ref(-1);
+const liked = ref(new Set(JSON.parse(localStorage.getItem("shortsLiked") || "[]")));
+const commentsOpen = ref(false);
+const commentsLoading = ref(false);
+const commentsError = ref("");
+const commentList = ref([]);
+const commentTotal = ref(null);
+
+function toggleLike(item) {
+  const next = new Set(liked.value);
+  if (next.has(item.videoId)) next.delete(item.videoId);
+  else next.add(item.videoId);
+  liked.value = next;
+  try { localStorage.setItem("shortsLiked", JSON.stringify([...next])); } catch {}
+}
+
+async function openComments(item) {
+  commentsOpen.value = true;
+  commentsLoading.value = true;
+  commentsError.value = "";
+  commentList.value = [];
+  commentTotal.value = null;
+  try {
+    const data = await fetchCommentsApi(item.videoId);
+    commentList.value = (data?.comments || []).map((c, i) => normalizeComment(c, i));
+    commentTotal.value = data?.totalComments ?? null;
+  } catch (e) {
+    commentsError.value = "コメントを取得できませんでした";
+  } finally {
+    commentsLoading.value = false;
+  }
+}
+
+function posterSrc(item) {
+  return `https://i.ytimg.com/vi/${item.videoId}/oardefault.jpg`;
+}
 const scrollerRef = ref(null);
 const videoRefs = new Map();
 let observer = null;
@@ -136,14 +211,20 @@ function setEmbedRef(index, el) {
   if (el) embedRefs.set(index, el);
   else embedRefs.delete(index);
 }
-function embedCommand(index, func) {
+function embedCommand(index, func, args = []) {
   const frame = embedRefs.get(index);
-  frame?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: [] }), "*");
+  frame?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
 }
 function onEmbedLoad(index) {
-  // 事前読み込み分は再生を止めて待機させ、スワイプ時に即再生する
-  if (index !== activeIndex.value) {
-    setTimeout(() => embedCommand(index, "pauseVideo"), 300);
+  if (players[index]) players[index].embedLoaded = true;
+}
+function toggleEmbedPlay(index) {
+  if (pausedIndex.value === index) {
+    embedCommand(index, "playVideo");
+    pausedIndex.value = -1;
+  } else {
+    embedCommand(index, "pauseVideo");
+    pausedIndex.value = index;
   }
 }
 
@@ -182,6 +263,7 @@ function embedSrc(item) {
     fs: "0",
     disablekb: "1",
     enablejsapi: "1",
+    origin: window.location.origin,
   });
   return `https://${host}/embed/${encodeURIComponent(item.videoId)}?${params}`;
 }
@@ -341,8 +423,10 @@ function activate(index) {
   ensurePlayer(index);
   // 次も先読みしておくとスワイプが滑らか (埋め込みでも次1枚だけ事前読み込み)
   if (index + 1 < items.value.length) ensurePlayer(index + 1);
+  // 事前読み込み済みなら頭出しして即再生 (一時停止UIを出さない)
+  embedCommand(index, "seekTo", [0, true]);
   embedCommand(index, "playVideo");
-  embedCommand(index - 1, "pauseVideo");
+  if (pausedIndex.value === index) pausedIndex.value = -1;
   playIndex(index);
   // 残り少なくなったら追加取得
   if (index >= items.value.length - 3) loadFeed(false);
@@ -383,6 +467,7 @@ function togglePlay(index) {
 function toggleMute() {
   muted.value = !muted.value;
   for (const video of videoRefs.values()) video.muted = muted.value;
+  embedCommand(activeIndex.value, muted.value ? "mute" : "unMute");
 }
 
 function onPlaying(index) {
@@ -448,7 +533,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* 本家のように全画面。下のメニューバーだけ残す */
-:global(body.shorts-fullscreen #app) { padding-top: 0 !important; }
+:global(body.shorts-fullscreen #app) { padding-top: 0 !important; padding-bottom: 0 !important; }
 :global(body.shorts-fullscreen .header-wrapper) { display: none !important; }
 :global(body.shorts-fullscreen .app-content) { margin-left: 0 !important; }
 @media (min-width: 790px) {
@@ -486,6 +571,26 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 .short-embed-preload { visibility: hidden; }
+.short-embed-tap { position: absolute; inset: 0; z-index: 2; }
+.short-meta, .short-actions { z-index: 3; }
+.short-comments {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1100;
+  max-height: 62dvh; display: flex; flex-direction: column;
+  background: var(--bg-primary, #fff); color: var(--text-primary, #111);
+  border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgb(0 0 0 / 35%);
+}
+.short-comments-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px; border-bottom: 1px solid rgb(127 127 127 / 25%);
+}
+.short-comments-head button { border: 0; background: transparent; font-size: 1.1rem; cursor: pointer; color: inherit; }
+.short-comments-state { padding: 20px 16px; margin: 0; }
+.short-comments-list { overflow-y: auto; margin: 0; padding: 8px 16px 20px; list-style: none; }
+.short-comments-list li { padding: 10px 0; border-bottom: 1px solid rgb(127 127 127 / 15%); }
+.short-comment-author { margin: 0 0 4px; font-weight: 700; font-size: 0.85rem; }
+.short-comment-author span { font-weight: 400; opacity: 0.6; font-size: 0.78rem; }
+.short-comment-text { margin: 0; font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.short-comment-likes { margin: 4px 0 0; font-size: 0.78rem; opacity: 0.65; }
 @media (min-width: 790px) {
   .short-frame {
     width: auto;
