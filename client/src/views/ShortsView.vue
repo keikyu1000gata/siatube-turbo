@@ -84,7 +84,7 @@
           </button>
 
           <div class="short-meta">
-            <p class="short-author">{{ item.author }}</p>
+            <p class="short-author">{{ item.author }}<span v-if="item.views" class="short-views"> ・ {{ formatViews(item.views) }}</span></p>
             <p class="short-title">{{ item.title }}</p>
             <p v-if="players[index]?.note" class="short-note">{{ players[index].note }}</p>
           </div>
@@ -203,7 +203,7 @@ function posterSrc(item) {
 const scrollerRef = ref(null);
 const videoRefs = new Map();
 let observer = null;
-const queries = ["#shorts 日本語", "ショート動画 人気", "#shorts 日本", "面白い ショート動画", "#shorts バズった", "日本のショート動画"];
+const queries = ["面白い ショート動画", "#shorts 日本語", "笑える ショート動画", "猫 かわいい ショート", "アニメ ショート動画", "料理 レシピ ショート", "#shorts 面白い", "ゲーム 実況 ショート"];
 let queryCursor = 0;
 
 const embedRefs = new Map();
@@ -239,13 +239,24 @@ function playbackMode() {
   try { return loadDefaultPlayback() || "turbo-auto"; } catch { return "turbo-auto"; }
 }
 const modeLabel = playbackModeLabel(playbackMode());
-// 日本語タイトル/チャンネルを優先する簡易アルゴリズム
+// 日本のチャンネル優先＋再生回数の多い順の簡易アルゴリズム。
+// 日本語の動画が十分あれば、英語の動画は出さない。
 function rankJapanese(list) {
   const jp = /[\u3040-\u30ff\u4e00-\u9fff]/;
-  return list
-    .map((item, i) => ({ item, score: (jp.test(item.title || "") ? 2 : 0) + (jp.test(item.author || "") ? 1 : 0), i }))
-    .sort((a, b) => b.score - a.score || a.i - b.i)
-    .map(({ item }) => item);
+  const scored = list.map((item) => {
+    const jpScore = (jp.test(item.title || "") ? 3 : 0) + (jp.test(item.author || "") ? 2 : 0);
+    const viewScore = Math.log10((item.views || 0) + 1);
+    return { item, jpScore, score: jpScore * 10 + viewScore };
+  });
+  const japanese = scored.filter((s) => s.jpScore > 0);
+  const pool = japanese.length >= 5 ? japanese : scored;
+  return pool.sort((a, b) => b.score - a.score).map(({ item }) => item);
+}
+function formatViews(views) {
+  if (!views) return "";
+  if (views >= 100000000) return `${(views / 100000000).toFixed(1)}億回再生`;
+  if (views >= 10000) return `${Math.round(views / 10000)}万回再生`;
+  return `${Number(views).toLocaleString("ja-JP")}回再生`;
 }
 
 function embedSrc(item) {
@@ -652,6 +663,7 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 .short-author { margin: 0 0 6px; font-weight: 700; font-size: 0.95rem; }
+.short-views { font-weight: 400; font-size: 0.8rem; opacity: 0.8; }
 .short-title {
   margin: 0;
   font-size: 0.92rem;

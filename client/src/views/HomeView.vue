@@ -50,7 +50,7 @@ export default {
       error: null,
       selectedCategory: "trending",
       categories: [
-        { key: "trending", label: "急上昇" },
+        { key: "trending", label: "ランダム" },
         { key: "gaming", label: "ゲーム" },
         { key: "music", label: "音楽" },
       ],
@@ -79,7 +79,31 @@ export default {
         const res = await fetch("/api/trend", {redirect: "follow",});
         if (!res.ok) throw new Error("データ取得失敗");
         const data = await res.json();
-        this.trend = data;
+        // トップは毎回完全ランダム: 全カテゴリを混ぜてシャッフルする
+        const shuffle = (list) => {
+          const arr = [...list];
+          for (let i = arr.length - 1; i > 0; i -= 1) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+          }
+          return arr;
+        };
+        const seen = new Set();
+        const mixed = shuffle([
+          ...(data.trending || []),
+          ...(data.music || []),
+          ...(data.gaming || []),
+        ]).filter((v) => {
+          const id = v.id || v.videoId;
+          if (!id || seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+        this.trend = {
+          trending: mixed,
+          music: shuffle(data.music || []),
+          gaming: shuffle(data.gaming || []),
+        };
       } catch (e) {
         this.error = e?.message || "データ取得失敗";
       } finally {
