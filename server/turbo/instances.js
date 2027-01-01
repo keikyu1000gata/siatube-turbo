@@ -34,6 +34,32 @@ const KNOWN_GOOD = new Set([
   "https://yt.chocolatemoo53.com",
 ]);
 
+// IPプロキシ。環境変数で設定するとはしご取得がその経路を通る。
+// TURBO_PROXY_URL: http://user:pass@host:port や socks5://host:port
+// TURBO_PROXY_PREFIX: https://自分のworker.workers.dev/?url= のような前置き型
+let proxyDispatcher = null;
+let proxyDispatcherFor = "";
+async function getProxyDispatcher() {
+  const url = process.env.TURBO_PROXY_URL || "";
+  if (!url) return null;
+  if (proxyDispatcher && proxyDispatcherFor === url) return proxyDispatcher;
+  const undici = await import("undici");
+  proxyDispatcher = url.startsWith("socks")
+    ? new undici.Socks5ProxyAgent(url)
+    : new undici.ProxyAgent(url);
+  proxyDispatcherFor = url;
+  return proxyDispatcher;
+}
+export function proxyRouteLabel() {
+  if (process.env.TURBO_PROXY_URL) return "プロキシ経由";
+  if (process.env.TURBO_PROXY_PREFIX) return "プロキシ経由";
+  return "サーバー経由";
+}
+function proxiedUrl(url) {
+  const prefix = process.env.TURBO_PROXY_PREFIX || "";
+  return prefix ? prefix + encodeURIComponent(url) : url;
+}
+
 const USER_AGENT = "siatube-turbo/3.0 (+https://github.com/keikyu1000gata/siatube-turbo)";
 const CACHE_MS = 10 * 60 * 1000;
 const COOLDOWN_MS = 30 * 60 * 1000;
@@ -371,7 +397,9 @@ async function attemptStream(fetchImpl, kind, instance, videoId, timeoutMs, exte
       ? `/streams/${encodeURIComponent(videoId)}`
       : `/api/v1/videos/${encodeURIComponent(videoId)}?local=true`;
   try {
-    const res = await fetchImpl(instance + path, {
+    const dispatcher = fetchImpl === fetch ? await getProxyDispatcher().catch(() => null) : null;
+    const res = await fetchImpl(proxiedUrl(instance + path), {
+      ...(dispatcher ? { dispatcher } : {}),
       headers: { "user-agent": USER_AGENT, accept: "application/json" },
       signal: externalSignal
         ? AbortSignal.any([externalSignal, AbortSignal.timeout(timeoutMs)])
@@ -426,7 +454,7 @@ async function attemptStream(fetchImpl, kind, instance, videoId, timeoutMs, exte
       log: {
         kind, instance, ok: false, status: null, ms: Date.now() - started,
         reason: abortedByWinner ? "より速いインスタンスが成功したため中断" : describeError(error),
-        ...(abortedByWinner ? {} : { detail: `${describeErrorDetail(error)} / 経路 サーバー経由 / 宛先 ${instance}${path}` }),
+        ...(abortedByWinner ? {} : { detail: `${describeErrorDetail(error)} / 経路 ${proxyRouteLabel()} / 宛先 ${instance}${path}` }),
       },
     };
   }
