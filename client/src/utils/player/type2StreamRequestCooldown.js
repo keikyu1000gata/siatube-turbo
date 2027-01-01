@@ -8,7 +8,7 @@ export function claimType2StreamRequestSlot(videoId, now = Date.now()) {
   if (!Number.isFinite(current)) return TYPE2_STREAM_REQUEST_COOLDOWN_MS;
 
   const remaining = Math.max(0, nextRequestAt - current);
-  // 同じ動画の再取得は許可し、別の動画への切替だけ間隔を制限する。
+  // 同じ動画の再取得は許可し 別の動画への切替だけ間隔を制限する。
   if (remaining > 0 && videoId !== lastVideoId) return remaining;
 
   lastVideoId = videoId;

@@ -40,6 +40,6 @@ export function estimateStreamWaitMs(status, videoId, elapsedSinceStatusMs = 0) 
     return firstRemaining + ownIndex * STREAM_PROCESSING_ESTIMATE_MS;
   }
 
-  // 現在処理中のIDが終わった後に、この動画自体を処理する時間も含める。
+  // 現在処理中のIDが終わった後に この動画自体を処理する時間も含める。
   return firstRemaining + count * STREAM_PROCESSING_ESTIMATE_MS;
 }

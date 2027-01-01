@@ -17,7 +17,7 @@
       ref="scrollerRef"
       class="shorts-scroller"
       tabindex="0"
-      aria-label="ショート動画。上下スワイプ、または矢印キーで切り替え"
+      aria-label="ショート動画。上下スワイプ または矢印キーで切り替え"
       @keydown="onKeydown"
     >
       <section
@@ -235,12 +235,12 @@ function setVideoRef(index, el) {
 
 // 設定の再生モードをショートにも効かせる
 function playbackMode() {
-  // 設定はJSON文字列で保存されているため、専用ローダーで読む
+  // 設定はJSON文字列で保存されているため 専用ローダーで読む
   try { return loadDefaultPlayback() || "turbo-auto"; } catch { return "turbo-auto"; }
 }
 const modeLabel = playbackModeLabel(playbackMode());
 // 日本のチャンネル優先＋再生回数の多い順の簡易アルゴリズム。
-// 日本語の動画が十分あれば、英語の動画は出さない。
+// 日本語の動画が十分あれば 英語の動画は出さない。
 function rankJapanese(list) {
   const jp = /[\u3040-\u30ff\u4e00-\u9fff]/;
   const scored = list.map((item) => {
@@ -298,7 +298,7 @@ async function loadFeed(reset = false) {
     items.value = reset ? data.items : [...items.value, ...fresh];
     log.ok("ショート取得", `${data.source.kind} / ${hostOf(data.source.instance)} から${fresh.length}件追加`);
     if (fresh.length < 8) {
-      // インスタンス検索はショートが少なくなりがちなので、自前検索のショート枠で補完する
+      // インスタンス検索はショートが少なくなりがちなので 自前検索のショート枠で補完する
       const supplement = await fetchOwnShorts(q);
       const knownNow = new Set(items.value.map((i) => i.videoId));
       const extra = supplement.filter((i) => !knownNow.has(i.videoId));
@@ -354,7 +354,7 @@ async function ensurePlayer(index) {
   if (player.url || player.embed || player.loading) return;
   const mode = playbackMode();
   if (mode === "1" || mode === "nocookie") {
-    // 埋め込み設定なら、はしごせず最初から埋め込みで再生する
+    // 埋め込み設定なら はしごせず最初から埋め込みで再生する
     player.embed = true;
     player.note = mode === "1" ? "埋め込み再生中（設定: 通常）" : "埋め込み再生中（設定: nocookie）";
     log.info("ショート再生", `${item.videoId} は${player.note}`);

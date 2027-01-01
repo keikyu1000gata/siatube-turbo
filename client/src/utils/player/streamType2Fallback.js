@@ -26,8 +26,8 @@ export function isM3u8Source(source) {
 }
 
 /**
- * media要素が現在選択しているソースを優先して、HLS再生中か判定する。
- * currentSrcがまだ決まっていないロード開始直後だけ、先頭候補を使用する。
+ * media要素が現在選択しているソースを優先して HLS再生中か判定する。
+ * currentSrcがまだ決まっていないロード開始直後だけ 先頭候補を使用する。
  */
 export function isM3u8PlaybackActive(mediaElement, candidateSources = []) {
   const currentSrc = mediaElement?.currentSrc || mediaElement?.src || "";
@@ -43,15 +43,15 @@ export function isM3u8PlaybackActive(mediaElement, candidateSources = []) {
 }
 
 /**
- * HLSの失敗監視は、実際に再生が要求された後だけ開始する。
- * durationが00:00の遅延ロード型HLSを、待機中に失敗扱いしないための判定。
+ * HLSの失敗監視は 実際に再生が要求された後だけ開始する。
+ * durationが00:00の遅延ロード型HLSを 待機中に失敗扱いしないための判定。
  */
 export function shouldMonitorM3u8Playback({ attempted, disabled, active }) {
   return Boolean(attempted && !disabled && active);
 }
 
 /**
- * ネイティブHLSが利用可能ならHLSだけをvideo要素へ渡し、ブラウザ側で
+ * ネイティブHLSが利用可能ならHLSだけをvideo要素へ渡し ブラウザ側で
  * progressiveへ先回りして切り替わらないようにする。
  */
 export function selectNativeHlsSources(sources, { useM3u8 = true } = {}) {
@@ -153,7 +153,7 @@ export function getAllSingleStreamSources(entry, { useM3u8 = true } = {}) {
 }
 
 /**
- * single-stream エントリから、端末およびフォールバック状態に応じたソース配列を取得する。
+ * single-stream エントリから 端末およびフォールバック状態に応じたソース配列を取得する。
  * Apple端末かつフォールバック有効時は1個のみ返す。
  */
 export function getSingleStreamSourcesList(entry, {
@@ -190,7 +190,7 @@ export function getAllVideoSourcesForEntry(entry) {
 }
 
 /**
- * 映像+音声（separated）エントリから、端末およびフォールバック状態に応じた映像ソース配列を取得する。
+ * 映像+音声（separated）エントリから 端末およびフォールバック状態に応じた映像ソース配列を取得する。
  * Apple端末かつフォールバック有効時は1個のみ返す。
  */
 export function getVideoSourcesForEntryList(entry, {
@@ -247,7 +247,7 @@ export function hasPlayableSource(entry, { useM3u8 = true } = {}) {
 }
 
 /**
- * sources マップと availableQualities から、指定条件（useM3u8等）で実際に再生可能な最適な画質キーを取得する。
+ * sources マップと availableQualities から 指定条件（useM3u8等）で実際に再生可能な最適な画質キーを取得する。
  */
 export function selectBestPlayableQuality(sources, availableQualities, preferredQuality = "", { useM3u8 = true } = {}) {
   if (!sources || !Array.isArray(availableQualities) || availableQualities.length === 0) {
@@ -265,7 +265,7 @@ export function selectBestPlayableQuality(sources, availableQualities, preferred
     return "";
   }
 
-  // 優先画質が指定されており、それが再生可能ならそれを返す
+  // 優先画質が指定されており それが再生可能ならそれを返す
   if (preferredQuality && preferredQuality !== "auto") {
     if (playableQualities.includes(preferredQuality)) {
       return preferredQuality;

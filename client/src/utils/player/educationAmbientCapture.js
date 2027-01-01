@@ -108,7 +108,7 @@ export async function startEducationAmbientCapture(element, {
     if (!track || typeof track.cropTo !== 'function' ||
       track.getSettings?.().displaySurface !== 'browser') {
       throw captureError('EDUCATION_CAPTURE_CURRENT_TAB',
-        '共有画面で、この動画を再生しているタブを選択してください。');
+        '共有画面で この動画を再生しているタブを選択してください。');
     }
     const ended = () => terminate(captureError('EDUCATION_CAPTURE_ENDED', '画面共有が終了しました。'), true);
     listen(track, 'ended', ended);
@@ -125,7 +125,7 @@ export async function startEducationAmbientCapture(element, {
     } catch (error) {
       if (stopReason) throw stopReason;
       throw captureError('EDUCATION_CAPTURE_CURRENT_TAB',
-        '共有画面で、この動画を再生しているタブを選択してください。', error);
+        '共有画面で この動画を再生しているタブを選択してください。', error);
     }
 
     // No capture video is created or receives frames before cropping succeeds.

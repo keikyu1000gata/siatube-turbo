@@ -1,7 +1,7 @@
 // ブラウザ直接はしご: サーバー (Render等のデータセンターIP) が
 // Piped / Invidious / YouTube に 429 で制限されたときの逃げ道。
-// ユーザーの回線から直接インスタンスAPIを叩くので、IP制限を受けにくい。
-// Piped は CORS 対応が基本。Invidious は CORS 無効な所が多く、その場合は
+// ユーザーの回線から直接インスタンスAPIを叩くので IP制限を受けにくい。
+// Piped は CORS 対応が基本。Invidious は CORS 無効な所が多く その場合は
 // ブラウザが応答を読めず失敗としてログに残る。
 
 const SEED_PIPED = [
@@ -127,7 +127,7 @@ export async function ladderDirect(videoId, { kind = "auto", skip = [], log = nu
   for (let i = 0; perKind.some((list) => i < list.length); i += 1) {
     for (const list of perKind) if (list[i]) queue.push(list[i]);
   }
-  log?.info("ブラウザ直接はしご", `サーバー経由がだめだったため、この回線から直接 ${Math.min(queue.length, maxAttempts)}件まで試します`);
+  log?.info("ブラウザ直接はしご", `サーバー経由がだめだったため この回線から直接 ${Math.min(queue.length, maxAttempts)}件まで試します`);
   let tried = 0;
   for (const { kind: k, instance } of queue) {
     if (tried >= maxAttempts) break;
@@ -143,7 +143,14 @@ export async function ladderDirect(videoId, { kind = "auto", skip = [], log = nu
       });
       const ms = Date.now() - started;
       if (!res.ok) {
-        log?.warn(`${k} ${host(instance)}`, reasonForStatus(res.status), `${ms}ms (ブラウザ直接)`);
+        const body = await res.text().catch(() => "");
+        let detail = "";
+        try { detail = JSON.parse(body)?.error || ""; } catch { detail = body.slice(0, 160); }
+        log?.warn(
+          `${k} ${host(instance)}`,
+          reasonForStatus(res.status),
+          `${ms}ms / 経路 ブラウザ直接 / HTTP ${res.status}${detail ? ` / 応答 ${String(detail).split("\n")[0].slice(0, 200)}` : ""}`,
+        );
         continue;
       }
       const data = await res.json().catch(() => null);
@@ -160,7 +167,7 @@ export async function ladderDirect(videoId, { kind = "auto", skip = [], log = nu
       log?.warn(
         `${k} ${host(instance)}`,
         isTimeout ? "タイムアウト" : "接続失敗 (CORS無効・遮断・停止の可能性)",
-        `${ms}ms (ブラウザ直接)`,
+        `${ms}ms / 経路 ブラウザ直接 / 例外 ${error?.name || "不明"} ${error?.message || ""} / 宛先 ${instance}${path} / ブラウザ仕様でHTTPステータスは取得不可`,
       );
     }
   }

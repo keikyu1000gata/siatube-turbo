@@ -42,7 +42,7 @@
       <small id="education-ambient-help" class="ambient-capture-help">
         <template v-if="!captureSupported">このブラウザではタブ共有による映像連動を利用できません。</template>
         <template v-else-if="captureReducedMotion">端末の「視差効果を減らす」設定が有効です。</template>
-        <template v-else>オンにするたびに、共有画面で「このタブ」を選んで許可してください。</template>
+        <template v-else>オンにするたびに 共有画面で「このタブ」を選んで許可してください。</template>
       </small>
       <small v-if="capturePending" class="ambient-capture-help" role="status">共有の許可を待っています…</small>
       <small v-if="captureError" class="ambient-capture-help" role="alert">{{ captureError }}</small>
@@ -173,7 +173,7 @@ async function handleAmbientLightChange(event) {
     event.target.checked = false;
     captureError.value = host && !captureReducedMotion.value
       ? "このブラウザではタブ共有による映像連動を利用できません。"
-      : "プレイヤーを表示してから、もう一度オンにしてください。";
+      : "プレイヤーを表示してから もう一度オンにしてください。";
     showSettingsBox();
     return;
   }
@@ -322,7 +322,7 @@ function scheduleAutoplayStart(sequence, target) {
   clearAutoplayStartTimers();
   if (!autoplayEnabled.value || !target) return;
   startPlayerPlayback(target);
-  // IFrame API が ready を通知しても、動画がまだ cue 中の場合がある。
+  // IFrame API が ready を通知しても 動画がまだ cue 中の場合がある。
   for (const delay of [300, 1000]) {
     const timer = window.setTimeout(() => {
       autoplayStartTimers.delete(timer);
@@ -422,7 +422,7 @@ async function fetchStream(id, forceRefresh = false) {
       await nextTick();
       initializePlayer(sequence);
     } catch (playerApiError) {
-      // 埋め込み自体は再生可能なので、APIだけ失敗した場合はiframeを残す。
+      // 埋め込み自体は再生可能なので APIだけ失敗した場合はiframeを残す。
       console.warn("IFrame Player API初期化失敗:", playerApiError);
     }
   } catch (streamError) {

@@ -623,14 +623,14 @@ export default {
       const author = this.video?.author;
       if (!author) return "情報なし";
       const name = author.name || "情報なし";
-      // コラボの場合は「、他Nチャンネル」を追加
+      // コラボの場合は「 他Nチャンネル」を追加
       if (
         author.collaborator &&
         Array.isArray(author.collaborators) &&
         author.collaborators.length > 1
       ) {
         const others = author.collaborators.length - 1;
-        return `${name}、他${others}チャンネル`;
+        return `${name} 他${others}チャンネル`;
       }
       return name;
     },
@@ -643,7 +643,7 @@ export default {
     authorThumbnailUrl() {
       const author = this.video?.author;
       if (!author) return "情報なし";
-      // コラボの場合、先頭のコラボレーターのサムネイルを優先
+      // コラボの場合 先頭のコラボレーターのサムネイルを優先
       if (
         author.collaborator &&
         Array.isArray(author.collaborators) &&
@@ -950,7 +950,7 @@ export default {
           enabled: false,
           minutes: 4,
         };
-        this.autoplayNotificationMessage = `指定条件（${filterConfig.minutes}分以下）に合う関連動画がないため、自動再生をストップしました。`;
+        this.autoplayNotificationMessage = `指定条件（${filterConfig.minutes}分以下）に合う関連動画がないため 自動再生をストップしました。`;
         this.showAutoplayNotification = true;
 
         // 5秒後に自動で通知を非表示
@@ -1013,7 +1013,7 @@ export default {
           console.warn("subscribed sync error", e);
         }
 
-        // 履歴に保存（非同期で実行、エラーは無視）
+        // 履歴に保存（非同期で実行 エラーは無視）
         try {
           await addVideoToHistory({
             id: data.id,
@@ -1044,7 +1044,7 @@ export default {
         if (sequence !== this.videoRequestSequence || id !== this.videoId) return;
         console.error("fetchVideoData error:", err);
         // 動画情報が取れなくてもプレーヤーは出す。
-        // Render等のIPがYouTubeに429制限されると情報取得だけ落ちるが、
+        // Render等のIPがYouTubeに429制限されると情報取得だけ落ちるが 
         // Piped/Invidiousはしごや埋め込みでは再生できることがあるため。
         this.infoError =
           err && err.message && err.message !== ""

@@ -2,7 +2,7 @@
   <div class="external-hls-player">
     <div class="external-hls-copy">
       <strong>このストリームは外部プレイヤーで再生します</strong>
-      <span>通常形式の動画URLがないため、m3u8を直接開きます。</span>
+      <span>通常形式の動画URLがないため m3u8を直接開きます。</span>
     </div>
     <label v-if="availableQualities.length > 1" class="external-hls-quality">
       画質

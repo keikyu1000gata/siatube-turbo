@@ -18,7 +18,7 @@ function formatDuration(sec) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${m}:${String(ss).padStart(2, "0")}`;
 }
 
-// YouTube直叩きが429等で死んだとき、Piped/Invidiousはしごで検索する
+// YouTube直叩きが429等で死んだとき Piped/Invidiousはしごで検索する
 async function searchFallback(req, res, q) {
   if (!q) return false;
   try {
@@ -66,7 +66,7 @@ app.get(["/api/search", "/api/search/:q"], imageModeMiddleware, withRequestLimit
     res.locals.searchQuery = q;
     const token = req.query.token;
 
-    // YouTube直叩きが制限中なら、待たずに最初からはしご検索へ
+    // YouTube直叩きが制限中なら 待たずに最初からはしご検索へ
     if (q && !token && youTubeDirectCoolingDown()) {
       if (await searchFallback(req, res, q)) return;
     }

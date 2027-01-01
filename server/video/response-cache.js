@@ -105,7 +105,7 @@ const sendCachedResponse = (res, cached) => {
 };
 
 /**
- * GETレスポンスをキャッシュし、同一URLの同時処理を1件にまとめる。
+ * GETレスポンスをキャッシュし 同一URLの同時処理を1件にまとめる。
  */
 export function createResponseCacheMiddleware(cacheStore, { degradedTtlMs = 30000 } = {}) {
   const inFlightResponses = new Map();

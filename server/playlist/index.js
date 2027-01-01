@@ -187,12 +187,12 @@ async function extractInitialData(url, raw, signal) {
     if (start === -1) throw new Error("JSON start not found");
 
     // 3. JSONの終了位置を探す
-    // 単純な `indexOf("};")` だとJSON内部の文字列にマッチしてしまう可能性があるため、
-    // 次の `<script` タグの手前までを取得し、末尾の `;` を取り除くアプローチをとる
-    // もしくは、バランスをとるライブラリを使うのが正解だが、ここでは簡易的に
-    // "}; var" や "}; <" など、文の区切りになりそうな場所を探す
+    // 単純な `indexOf("};")` だとJSON内部の文字列にマッチしてしまう可能性があるため 
+    // 次の `<script` タグの手前までを取得し 末尾の `;` を取り除くアプローチをとる
+    // もしくは バランスをとるライブラリを使うのが正解だが ここでは簡易的に
+    // "}; var" や "}; <" など 文の区切りになりそうな場所を探す
 
-    // ひとまず、scriptタグの終わりを探すのが最も安全
+    // ひとまず scriptタグの終わりを探すのが最も安全
     let endScript = html.indexOf("</script>", start);
     if (endScript === -1) endScript = html.length;
 
@@ -208,7 +208,7 @@ async function extractInitialData(url, raw, signal) {
     try {
       return JSON.parse(jsonStr);
     } catch (e) {
-      // 失敗した場合、従来の "};" 探索で再トライ
+      // 失敗した場合 従来の "};" 探索で再トライ
       const fallbackEnd = html.indexOf("};", start);
       if (fallbackEnd !== -1) {
           const fallbackJson = html.slice(start, fallbackEnd + 1);

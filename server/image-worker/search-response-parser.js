@@ -42,13 +42,13 @@ const VIEW_COUNT = /回視聴|回再生|人が視聴中|views?|watching/i;
 const PUBLISHED_TIME = /(?:秒|分|時間|日|週間|週|か月|ヶ月|月|年)\s*前|配信済み|前に配信|ago|streamed|premiered/i;
 
 /**
- * YouTubeの検索結果JSONから動画、ショート、再生リスト、チャンネル情報を抽出する関数
+ * YouTubeの検索結果JSONから動画 ショート 再生リスト チャンネル情報を抽出する関数
  */
 export function extractYouTubeData(json) {
   const items = [];
   let continuationToken = null;
 
-  // 1ページ目、または2ページ目の構造からヒット件数を取得（2ページ目以降は含まれないことが多い）
+  // 1ページ目 または2ページ目の構造からヒット件数を取得（2ページ目以降は含まれないことが多い）
   const estimatedResults =
     toText(json?.estimatedResults) || null;
 
@@ -76,7 +76,7 @@ export function extractYouTubeData(json) {
   function traverse(obj) {
     if (!obj || typeof obj !== "object") return;
 
-    // 次のページ（3ページ目、4ページ目...）のためのトークン取得
+    // 次のページ（3ページ目 4ページ目...）のためのトークン取得
     // 2ページ目の continuationItems の末尾にあるトークンもこれで自動キャッチします
     if (obj.continuationItemRenderer) {
       const token =
@@ -152,7 +152,7 @@ export function extractYouTubeData(json) {
       return;
     }
 
-    // 1ページ目でも、2ページ目の appendContinuationItemsAction の奥にあっても自動でここにヒットします
+    // 1ページ目でも 2ページ目の appendContinuationItemsAction の奥にあっても自動でここにヒットします
     if (obj.videoRenderer) {
       const v = obj.videoRenderer;
       const ownerRun =
@@ -342,7 +342,7 @@ export function extractYouTubeData(json) {
       return;
     }
 
-    // 再帰的にオブジェクトの全キー、配列の全要素を掘り下げる
+    // 再帰的にオブジェクトの全キー 配列の全要素を掘り下げる
     if (Array.isArray(obj)) {
       for (const v of obj) traverse(v);
     } else {

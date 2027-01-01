@@ -141,7 +141,7 @@
             </span>
           </label>
           <small>
-            Turbo自動はしごは、Piped / Invidious の公開インスタンス一覧を自動取得して
+            Turbo自動はしごは Piped / Invidious の公開インスタンス一覧を自動取得して
             次々に試します。失敗した理由は動画画面の「再生ログ」に残ります。
           </small>
         </section>
@@ -161,7 +161,7 @@
               </option>
             </select>
           </label>
-          <small>自動、または指定解像度がない場合は自動選択になります</small>
+          <small>自動 または指定解像度がない場合は自動選択になります</small>
         </section>
 
         <!-- アンビエントライト -->
@@ -193,7 +193,7 @@
               />
               自動再生を有効にする
             </label>
-            <small>動画の再生開始と、終了後の次の動画への移動を自動化します</small>
+            <small>動画の再生開始と 終了後の次の動画への移動を自動化します</small>
           </div>
 
           <div class="autoplay-setting-group">
@@ -270,12 +270,12 @@
               全文はリポジトリの <code>LICENSE</code> と <code>server/LICENSE</code> を参照してください。
             </li>
             <li>
-              Piped / Invidious の公開インスタンスは各運営者の提供によるもので、
-              本アプリはそのAPIを利用します（Piped 本体は AGPL-3.0、Invidious 本体は AGPL-3.0）。
+              Piped / Invidious の公開インスタンスは各運営者の提供によるもので 
+              本アプリはそのAPIを利用します（Piped 本体は AGPL-3.0 Invidious 本体は AGPL-3.0）。
             </li>
             <li>yt-dlp: Unlicense（タイプ2再生で使用）</li>
-            <li>Vue / Vue Router: MIT License、Vite: MIT License、hls.js: Apache License 2.0</li>
-            <li>Express: MIT License、youtubei.js: MIT License</li>
+            <li>Vue / Vue Router: MIT License Vite: MIT License hls.js: Apache License 2.0</li>
+            <li>Express: MIT License youtubei.js: MIT License</li>
           </ul>
           <p>
             <a href="https://github.com/keikyu1000gata/siatube-turbo" target="_blank" rel="noopener noreferrer">しあtube Turbo のリポジトリ</a>
@@ -358,7 +358,7 @@ const requestProxyHelpId = `${settingsViewId}-request-proxy-help`;
 const requestProxyErrorId = `${settingsViewId}-request-proxy-error`;
 const requestProxyStatusTooltipId = `${settingsViewId}-request-proxy-status-tooltip`;
 const requestProxySuccessDescription =
-  "プロキシを経由して、正しくしあtubeサーバーに接続ができ有効なレスポンスが返って来ました来ました";
+  "プロキシを経由して 正しくしあtubeサーバーに接続ができ有効なレスポンスが返って来ました来ました";
 
 // Settings state
 const defaultPlaybackMode = ref("turbo-auto");
@@ -456,7 +456,7 @@ const requestProxyUrlError = computed(() => {
     normalizeRequestProxyUrl(requestProxyUrl.value);
     return "";
   } catch {
-    return "http:// または https:// で始まり、認証情報・クエリ・ハッシュを含まないURLを入力してください。この値はまだ適用されていません。";
+    return "http:// または https:// で始まり 認証情報・クエリ・ハッシュを含まないURLを入力してください。この値はまだ適用されていません。";
   }
 });
 

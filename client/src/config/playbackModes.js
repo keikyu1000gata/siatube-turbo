@@ -1,12 +1,12 @@
 // しあtube Turbo の再生モード一覧。
 // "1" (通常/埋め込み) と "2" (タイプ2/yt-dlp) は元版互換のID。
-// それ以外は Turbo で追加したモードで、TurboPlayer が担当する。
+// それ以外は Turbo で追加したモードで TurboPlayer が担当する。
 
 export const PLAYBACK_MODES = [
   {
     id: "turbo-auto",
     label: "Turbo自動はしご",
-    description: "Piped公開インスタンスを次々試し、だめならInvidiousへ。失敗理由はログに残ります",
+    description: "Piped公開インスタンスを次々試し だめならInvidiousへ。失敗理由はログに残ります",
     experimental: false,
     turbo: true,
     kind: "auto",
@@ -88,7 +88,7 @@ export const PLAYBACK_MODES = [
   {
     id: "embed-fallback",
     label: "はしご→埋め込みフォールバック",
-    description: "まずPiped/Invidiousをはしごし、全滅したら埋め込みに切り替えます",
+    description: "まずPiped/Invidiousをはしごし 全滅したら埋め込みに切り替えます",
     experimental: true,
     turbo: true,
     kind: "auto",

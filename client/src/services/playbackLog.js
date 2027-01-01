@@ -1,5 +1,5 @@
 // 再生ログ: 「なぜ再生できないのか」を画面で追えるようにする小さな記録係。
-// サーバーのはしご試行ログ、ブラウザ側のメディアエラー、停滞検知をここに集める。
+// サーバーのはしご試行ログ ブラウザ側のメディアエラー 停滞検知をここに集める。
 
 const MAX_ENTRIES = 200;
 
@@ -85,11 +85,11 @@ export function describeMediaError(media) {
     case 1: // MEDIA_ERR_ABORTED
       return "再生が中断されました (読み込み中止)";
     case 2: // MEDIA_ERR_NETWORK
-      return "ネットワークエラー (ストリームURLに到達できない、期限切れ、またはCORS/遮断)";
+      return "ネットワークエラー (ストリームURLに到達できない 期限切れ またはCORS/遮断)";
     case 3: // MEDIA_ERR_DECODE
       return "デコードエラー (ブラウザがこのコーデックを再生できない可能性)";
     case 4: // MEDIA_ERR_SRC_NOT_SUPPORTED
-      return "形式がサポートされていません (URL期限切れ、403、または未対応コーデック)";
+      return "形式がサポートされていません (URL期限切れ 403 または未対応コーデック)";
     default:
       return `メディアエラー code=${err.code}${err.message ? ": " + err.message : ""}`;
   }

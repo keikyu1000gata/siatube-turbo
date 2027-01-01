@@ -45,7 +45,7 @@
       <div v-else-if="fatalError" class="turbo-overlay turbo-overlay-error" role="alert">
         <strong>再生できませんでした</strong>
         <span>{{ fatalError }}</span>
-        <span class="turbo-overlay-note">下の再生ログに、試したインスタンスごとの理由が残っています。</span>
+        <span class="turbo-overlay-note">下の再生ログに 試したインスタンスごとの理由が残っています。</span>
         <div class="turbo-overlay-actions">
           <button type="button" @click="retryFromScratch">最初からはしごし直す</button>
           <button type="button" @click="switchToEmbed">埋め込みで再生</button>
@@ -252,7 +252,7 @@ async function fetchLadder() {
     if (seq !== requestSeq) return;
     if (!direct.ok) {
       loading.value = false;
-      return failOrFallback("サーバーの /api/turbo/stream に接続できず、ブラウザ直接はしごも失敗しました");
+      return failOrFallback("サーバーの /api/turbo/stream に接続できず ブラウザ直接はしごも失敗しました");
     }
     data = { ok: true, stream: direct.stream };
   }
@@ -262,14 +262,14 @@ async function fetchLadder() {
     const rateLimited = (data.log || []).some((a) => a.status === 429);
     log.error("サーバーはしご失敗", data.reason || "全インスタンスで取得失敗",
       `${data.tried ?? 0}件試行 / 候補${data.totalCandidates ?? "?"}件${rateLimited ? " / 429あり: サーバーのIPが制限されている可能性" : ""}`);
-    // サーバーIPが制限されている場合に備え、ブラウザから直接はしごする
+    // サーバーIPが制限されている場合に備え ブラウザから直接はしごする
     const direct = await ladderDirect(props.videoId, { kind, skip: skipped.value, log });
     if (seq !== requestSeq) return;
     if (direct.ok) {
       data = { ok: true, stream: direct.stream };
     } else {
       loading.value = false;
-      return failOrFallback("サーバー経由もブラウザ直接も、全インスタンスで取得に失敗しました (理由は再生ログ参照)");
+      return failOrFallback("サーバー経由もブラウザ直接も 全インスタンスで取得に失敗しました (理由は再生ログ参照)");
     }
   }
   statusText.value = `取得成功: ${data.stream.kind} / ${hostOf(data.stream.instance)}`;
@@ -389,10 +389,10 @@ function maybeAutoClimb(reason) {
   if (loading.value || embedUrl.value) return;
   if (autoClimbCount >= MAX_AUTO_CLIMB) {
     log.error("自動はしご停止", `${MAX_AUTO_CLIMB}回はしごしても再生できませんでした`);
-    return failOrFallback(`${reason}、自動はしごを${MAX_AUTO_CLIMB}回試しましたが再生できませんでした`);
+    return failOrFallback(`${reason} 自動はしごを${MAX_AUTO_CLIMB}回試しましたが再生できませんでした`);
   }
   autoClimbCount += 1;
-  log.warn("自動はしご", `${reason}、次のインスタンスへ移ります (${autoClimbCount}/${MAX_AUTO_CLIMB})`);
+  log.warn("自動はしご", `${reason} 次のインスタンスへ移ります (${autoClimbCount}/${MAX_AUTO_CLIMB})`);
   climbNext();
 }
 

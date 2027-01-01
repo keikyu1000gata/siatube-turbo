@@ -36,7 +36,7 @@ function extractMimeTypeAndCodecs(f) {
 
 /**
  * フォーマットのサポートレベル ('probably', 'maybe', または '') を返します。
- * 偽陽性を防ぐため、MediaSource.isTypeSupported を優先的に使用します。
+ * 偽陽性を防ぐため MediaSource.isTypeSupported を優先的に使用します。
  */
 function getSupportLevel(f, { allowM3u8 = false } = {}) {
   try {
@@ -53,7 +53,7 @@ function getSupportLevel(f, { allowM3u8 = false } = {}) {
       return 'unknown';
     }
 
-    // 1. MSE (MediaSource) が利用可能な場合は、厳密な判定を行う
+    // 1. MSE (MediaSource) が利用可能な場合は 厳密な判定を行う
     if (window.MediaSource && typeof window.MediaSource.isTypeSupported === 'function') {
       const mseSupported = window.MediaSource.isTypeSupported(typeStr);
       if (mseSupported) return 'probably';

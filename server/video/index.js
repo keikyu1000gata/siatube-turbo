@@ -12,12 +12,12 @@ import { createImageEncoder, imageConcurrency } from "../shared/image-base64.js"
 import { thumbnailModeMiddleware, setRelatedThumbnailIds } from "./thumbnail-mode.js";
 import { ladderStream, ladderSearch, noteYouTubeDirectFailure, youTubeDirectCoolingDown } from "../turbo/instances.js";
 
-// YouTube直叩きが429等で死んだとき、Piped/Invidiousはしごのメタデータで動画情報を組み立てる。
+// YouTube直叩きが429等で死んだとき Piped/Invidiousはしごのメタデータで動画情報を組み立てる。
 // タイトル・チャンネル・関連動画・サムネイルがこれで復活する (コメントは別APIで取得可能)。
 async function turboFallbackVideo(videoId, reason, res = null) {
   try {
-    // ストリーム抽出とID検索を並行に走らせ、検索が先に当たったら
-    // 抽出の完了を少しだけ待って、だめなら検索結果で返す (高速化)
+    // ストリーム抽出とID検索を並行に走らせ 検索が先に当たったら
+    // 抽出の完了を少しだけ待って だめなら検索結果で返す (高速化)
     const streamPromise = ladderStream(videoId, { kind: "auto" });
     const searchPromise = ladderSearch(videoId).catch(() => null);
     let result = await Promise.race([
@@ -32,12 +32,25 @@ async function turboFallbackVideo(videoId, reason, res = null) {
       }),
     ]);
     if (!result.ok || !result.stream) {
-      // ストリーム抽出が全滅でも、検索はしごは生きていることが多い。
+      // ストリーム抽出が全滅でも 検索はしごは生きていることが多い。
       // 動画IDで検索してタイトル・チャンネル・関連候補だけでも復活させる。
       const search = result.search || (await searchPromise) || (await ladderSearch(videoId));
       const hit = search.items?.find((item) => item.videoId === videoId);
       if (!hit) return null;
-      const related = search.items.filter((item) => item.videoId !== videoId).slice(0, 20);
+      // 関連動画は動画ID検索の残りではなくタイトル検索で取り直す
+      let related = search.items.filter((item) => item.videoId !== videoId);
+      if (hit.title) {
+        const byTitle = await ladderSearch(hit.title).catch(() => null);
+        if (byTitle?.items?.length) {
+          const seen = new Set([videoId]);
+          related = [...byTitle.items, ...related].filter((item) => {
+            if (seen.has(item.videoId)) return false;
+            seen.add(item.videoId);
+            return true;
+          });
+        }
+      }
+      related = related.slice(0, 20);
       const payload = {
         id: videoId,
         title: hit.title || "",
@@ -173,7 +186,7 @@ const YOUTUBE_API_URL = "https://www.youtube.com/youtubei/v1/next";
 
 /**
  * YouTube watchページから取得したInnertube APIキーです。
- * 起動時の環境変数は、最初のwatchページ取得までのフォールバックとしてのみ使用します。
+ * 起動時の環境変数は 最初のwatchページ取得までのフォールバックとしてのみ使用します。
  */
 let innertubeApiKey = process.env.INNERTUBE_API_KEY || "";
 
@@ -237,7 +250,7 @@ const videoResponseCacheMiddleware = createResponseCacheMiddleware(
 
 
 /**
- * watchページに埋め込まれた最新のInnertube APIキーを、
+ * watchページに埋め込まれた最新のInnertube APIキーを 
  * 現在のプロセス内で更新します。
  */
 const updateInnertubeApiKeyFromHtml = (html) => {
@@ -305,7 +318,7 @@ const processRelatedVideoThumbnails = async (relatedVideos, mode, cacheState) =>
 
   cacheState.imageScope.setImageCount(new Set(thumbnailsToProcess.map(v => v.videoId || v.thumbnail)).size);
 
-  // 固定数のワーカーが次の画像を逐次取得する。バッチ方式と違い、
+  // 固定数のワーカーが次の画像を逐次取得する。バッチ方式と違い 
   // 遅い1件が残っていても空いた接続ですぐ次の画像を処理できる。
   let nextIndex = 0;
   const workerCount = Math.min(
@@ -313,7 +326,7 @@ const processRelatedVideoThumbnails = async (relatedVideos, mode, cacheState) =>
     thumbnailsToProcess.length
   );
 
-  // 関連サムネの埋め込みで全体を待たせない。2.5秒で打ち切り、
+  // 関連サムネの埋め込みで全体を待たせない。2.5秒で打ち切り 
   // 間に合わなかった分はサムネなしで返す (高速化)。
   const workers = Promise.all(
     Array.from({ length: workerCount }, async () => {
@@ -575,7 +588,7 @@ app.get(
     const requestSignal = res.locals.requestSignal;
     const imageScope = createImageScope(encodeVideoImage, { signal: requestSignal });
     res.locals.imageScope = imageScope;
-    // YouTube直叩きが制限中なら、watchページ取得を飛ばしてはしご情報へ直行
+    // YouTube直叩きが制限中なら watchページ取得を飛ばしてはしご情報へ直行
     if (!continuationToken && !raw && youTubeDirectCoolingDown()) {
       const fallback = await turboFallbackVideo(videoId, "YouTube direct cooling down (429)", res);
       if (fallback) return res.json(fallback);

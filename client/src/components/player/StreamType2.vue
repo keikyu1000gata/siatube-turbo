@@ -495,14 +495,14 @@ function recoverInitialPlayback(force = false) {
     return;
   }
 
-  // HLSは起動に時間がかかるため、Apple端末のURL切替よりも先に除外する。
+  // HLSは起動に時間がかかるため Apple端末のURL切替よりも先に除外する。
   if (isCurrentlyUsingM3u8()) {
     // HLSは再生操作後の専用タイムアウトに任せる。
     clearInitialPlaybackRecovery();
     return;
   }
 
-  // Apple端末の場合、現在の画質内の残りの単一URLを順々に試す
+  // Apple端末の場合 現在の画質内の残りの単一URLを順々に試す
   if (isAppleDevice()) {
     const triedNext = tryNextAppleSource();
     if (triedNext) return;
@@ -677,7 +677,7 @@ onBeforeUnmount(() => {
   } catch (e) {}
 });
 
-// 再生時に m3u8 を使うべきか（Apple はそのまま、非 Apple は nativeHlsSupported を確認）
+// 再生時に m3u8 を使うべきか（Apple はそのまま 非 Apple は nativeHlsSupported を確認）
 function isAppleDevice() {
   return isAppleDeviceCheck();
 }
@@ -733,7 +733,7 @@ function startM3u8LoadTimeout() {
 async function handleM3u8LoadTimeout() {
   m3u8LoadTimer = null;
   if (!m3u8PlaybackAttempted.value) return;
-  // durationやcanplayでは判断しない。ライブを含め、playing発生だけを成功とする。
+  // durationやcanplayでは判断しない。ライブを含め playing発生だけを成功とする。
   if (playbackEstablished.value) return;
   if (recordSetupFailure()) return;
   if (m3u8PlaybackDisabled.value) return;
@@ -837,7 +837,7 @@ function handleVideoError(event) {
   if (event?.currentTarget && event.currentTarget !== videoRef.value) return;
   finishQualitySwitch();
   if (isCurrentlyUsingM3u8()) {
-    // source設定直後のmedia errorではHLSを無効化せず、専用タイムアウトまで待つ。
+    // source設定直後のmedia errorではHLSを無効化せず 専用タイムアウトまで待つ。
     startM3u8LoadTimeout();
     return;
   }

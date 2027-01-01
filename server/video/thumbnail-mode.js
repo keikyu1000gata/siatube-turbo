@@ -5,7 +5,7 @@ export function getThumbnailMode(req) {
   try {
     id = decodeURIComponent(id);
   } catch {
-    // 既存のルートと同様、デコードできないIDはそのまま扱う。
+    // 既存のルートと同様 デコードできないIDはそのまま扱う。
   }
   const params = { img: req.query.img };
   const [videoId, ...pairs] = id.split(/====|==p==|&/);
@@ -25,7 +25,7 @@ export function getThumbnailMode(req) {
   };
 }
 
-// キャッシュより先に適用し、キャッシュヒットもリクエストごとに記録する。
+// キャッシュより先に適用し キャッシュヒットもリクエストごとに記録する。
 export function thumbnailModeMiddleware(req, res, next) {
   const { videoId, parameter, mode } = getThumbnailMode(req);
   res.locals.thumbnailMode = mode;

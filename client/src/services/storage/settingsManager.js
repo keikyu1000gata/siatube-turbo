@@ -139,7 +139,7 @@ export function loadAutoplay() {
 }
 
 /**
- * アンビエントライト設定を保存し、同じタブのプレーヤーに通知する。
+ * アンビエントライト設定を保存し 同じタブのプレーヤーに通知する。
  * @param {boolean} enabled
  */
 export function saveAmbientLight(enabled) {

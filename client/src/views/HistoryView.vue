@@ -16,7 +16,7 @@
     </div>
 
     <div v-else-if="videos.length === 0" class="empty-msg">
-      視聴履歴がありません<br>プライベートモードの場合、正しく動作しない場合があります。
+      視聴履歴がありません<br>プライベートモードの場合 正しく動作しない場合があります。
     </div>
 
     <div v-else class="video-list">

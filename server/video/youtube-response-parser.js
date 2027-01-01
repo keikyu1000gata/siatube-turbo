@@ -1,5 +1,5 @@
 /**
- * YouTubeのHTML・Innertubeレスポンスから、アプリ向けの動画データを取り出す。
+ * YouTubeのHTML・Innertubeレスポンスから アプリ向けの動画データを取り出す。
  */
 export const formatViewCountText = (text) => {
   if (!text || typeof text !== "string") return text || "";

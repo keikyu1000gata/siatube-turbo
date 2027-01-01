@@ -111,7 +111,7 @@ function onAutoplayNoSuitableVideo() {
 }
 
 onMounted(() => {
-  // マウント時に streamType prop が empty な場合、localStorage から読み込む
+  // マウント時に streamType prop が empty な場合 localStorage から読み込む
   if (!props.streamType) {
     const defaultType = getDefaultStreamType();
     currentStreamType.value = defaultType;

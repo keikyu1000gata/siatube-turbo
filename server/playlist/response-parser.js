@@ -1,5 +1,5 @@
-// YouTube のプレイリストレスポンスは、旧 playlistVideoRenderer 形式と
-// 新 lockupViewModel 形式の両方が返り得るため、ここで API 用の形に正規化する。
+// YouTube のプレイリストレスポンスは 旧 playlistVideoRenderer 形式と
+// 新 lockupViewModel 形式の両方が返り得るため ここで API 用の形に正規化する。
 
 export function extractText(value) {
   if (!value) return "";

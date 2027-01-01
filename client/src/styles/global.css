@@ -1,5 +1,5 @@
 /* しあtube Turbo: 洗練されたUIのためのデザイントークン。
-   元版のCSS変数名は互換のため残し、値だけを整えた。 */
+   元版のCSS変数名は互換のため残し 値だけを整えた。 */
 :root {
   --subscription-bc-collar: #f5f2f2e3;
   --normal-color: #0f0f12;

@@ -24,7 +24,7 @@
           <span v-if="entry.detail" class="log-detail">{{ entry.detail }}</span>
         </li>
       </ol>
-      <p v-else class="log-empty">まだログはありません。再生を試すと、試したインスタンスと失敗理由がここに残ります。</p>
+      <p v-else class="log-empty">まだログはありません。再生を試すと 試したインスタンスと失敗理由がここに残ります。</p>
     </div>
   </div>
 </template>

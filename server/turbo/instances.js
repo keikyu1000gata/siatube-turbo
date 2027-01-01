@@ -2,8 +2,8 @@
 //
 // 方針:
 // - インスタンス一覧は公式の公開リストから自動取得する (10分キャッシュ)。
-// - 一覧取得自体が失敗したときのために、既知の公開インスタンスを種として持つ。
-// - 再生時は複数インスタンスへ順にはしごし、失敗理由をすべてログに残す。
+// - 一覧取得自体が失敗したときのために 既知の公開インスタンスを種として持つ。
+// - 再生時は複数インスタンスへ順にはしごし 失敗理由をすべてログに残す。
 //   「なぜ再生できないのか」が画面とAPIレスポンスの両方で分かるようにする。
 
 export const PIPED_INSTANCES_URL = "https://piped-instances.kavin.rocks/";
@@ -12,9 +12,9 @@ export const PIPED_DOCS_URL =
 export const INVIDIOUS_INSTANCES_URL = "https://api.invidious.io/instances.json";
 
 // 一覧取得に失敗したときの種。公式ドキュメント掲載の公開インスタンス。
-// 2026-12-26実測: 公開リスト掲載の多くは既に停止・API無効で、
+// 2026-12-26実測: 公開リスト掲載の多くは既に停止・API無効で 
 // 生きていたのは api.piped.private.coffee と yt.chocolatemoo53.com のみ。
-// 種は実測で生きていたものを先頭にし、残りは自動取得リストで補う。
+// 種は実測で生きていたものを先頭にし 残りは自動取得リストで補う。
 export const SEED_PIPED = [
   "https://api.piped.private.coffee",
   "https://pipedapi.leptons.xyz",
@@ -37,7 +37,7 @@ const KNOWN_GOOD = new Set([
 const USER_AGENT = "siatube-turbo/3.0 (+https://github.com/keikyu1000gata/siatube-turbo)";
 const CACHE_MS = 10 * 60 * 1000;
 const COOLDOWN_MS = 30 * 60 * 1000;
-// DNS消滅・410廃止・オリジン死亡など、すぐ直らない失敗は長く後回しにする
+// DNS消滅・410廃止・オリジン死亡など すぐ直らない失敗は長く後回しにする
 const HARD_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const RATE_LIMIT_COOLDOWN_MS = 15 * 60 * 1000;
 const STREAM_CACHE_MS = 20 * 60 * 1000;
@@ -132,7 +132,7 @@ export async function fetchInstances({ fetchImpl = fetch, force = false, timeout
     piped = [...SEED_PIPED];
     sources.push({ source: "seed", ok: true, count: piped.length, note: "一覧取得失敗のため内蔵リストを使用" });
   } else {
-    // 取得できた一覧に種も混ぜて、はしご先を増やす (重複は除去)。
+    // 取得できた一覧に種も混ぜて はしご先を増やす (重複は除去)。
     piped = dedupe([...SEED_PIPED, ...piped]);
   }
 
@@ -168,11 +168,25 @@ export function describeError(error) {
   return String(error.message || error).slice(0, 200);
 }
 
+export function describeErrorDetail(error) {
+  if (!error) return "";
+  const cause = error.cause || {};
+  const parts = [
+    error.name && error.name !== "Error" ? `例外 ${error.name}` : "",
+    cause.code || error.code ? `コード ${cause.code || error.code}` : "",
+    cause.syscall ? `操作 ${cause.syscall}` : "",
+    cause.hostname ? `ホスト ${cause.hostname}` : "",
+    cause.message && cause.message !== error.message ? cause.message : "",
+    error.message || "",
+  ].filter(Boolean);
+  return [...new Set(parts)].join(" / ").slice(0, 300);
+}
+
 export function classifyHttpFailure(status, bodyText = "") {
   const body = String(bodyText).slice(0, 500);
   if (status === 403) return "403 禁止 (Bot判定・地域制限・API無効の可能性)";
   if (status === 410) return "410 廃止済み (このインスタンスのAPIは終了している)";
-  if (status === 404) return "404 見つからない (動画削除・非公開、またはAPIパス無効)";
+  if (status === 404) return "404 見つからない (動画削除・非公開 またはAPIパス無効)";
   if (status === 429) return "429 レート制限 (インスタンスが混雑/制限中)";
   if (status === 500 || status === 502 || status === 503 || status === 504)
     return `${status} インスタンス側エラー (YouTube側にブロックされている可能性)`;
@@ -201,7 +215,7 @@ function heightOf(quality) {
 
 
 // Pipedの画像プロキシURL (proxy.xxx/PATH?host=yt3.ggpht.com) を直接URLに戻す。
-// サーバー側の画像取得はYouTube系ホストだけ許可しているため、プロキシ経由だと弾かれる。
+// サーバー側の画像取得はYouTube系ホストだけ許可しているため プロキシ経由だと弾かれる。
 export function unwrapPipedProxyUrl(url) {
   try {
     const parsed = new URL(url);
@@ -384,7 +398,7 @@ async function attemptStream(fetchImpl, kind, instance, videoId, timeoutMs, exte
     if (!json) {
       return {
         ok: false,
-        log: { kind, instance, ok: false, status: res.status, ms, reason: "JSONではない応答 (Botチェック画面やHTMLが返っている可能性)" },
+        log: { kind, instance, ok: false, status: res.status, ms, reason: "JSONではない応答 (Botチェック画面やHTMLが返っている可能性)", detail: `応答先頭 ${text.slice(0, 160).replace(/\s+/g, " ")}` },
       };
     }
     const normalized = kind === "piped" ? normalizePiped(json, instance) : normalizeInvidious(json, instance);
@@ -395,6 +409,7 @@ async function attemptStream(fetchImpl, kind, instance, videoId, timeoutMs, exte
         log: {
           kind, instance, ok: false, status: res.status, ms,
           reason: detail ? `ストリームなし: ${detail}` : "応答はあるが再生可能なストリームが含まれていない",
+          ...(detail ? { detail } : {}),
         },
       };
     }
@@ -411,6 +426,7 @@ async function attemptStream(fetchImpl, kind, instance, videoId, timeoutMs, exte
       log: {
         kind, instance, ok: false, status: null, ms: Date.now() - started,
         reason: abortedByWinner ? "より速いインスタンスが成功したため中断" : describeError(error),
+        ...(abortedByWinner ? {} : { detail: `${describeErrorDetail(error)} / 経路 サーバー経由 / 宛先 ${instance}${path}` }),
       },
     };
   }
@@ -418,13 +434,13 @@ async function attemptStream(fetchImpl, kind, instance, videoId, timeoutMs, exte
 
 /**
  * インスタンスをはしごしてストリームを探す。
- * kind: "piped" | "invidious" | "auto" (Piped優先、だめならInvidious)
- * 3件ずつ並行に試し、最初に成功したものを採用する。失敗は全部 log に残る。
+ * kind: "piped" | "invidious" | "auto" (Piped優先 だめならInvidious)
+ * 3件ずつ並行に試し 最初に成功したものを採用する。失敗は全部 log に残る。
  */
 export async function ladderStream(videoId, options = {}) {
   const kind = options.kind || "auto";
   const skip = options.skip || [];
-  // skip指定なしの通常取得はキャッシュして、インスタンスへの負荷と429を減らす
+  // skip指定なしの通常取得はキャッシュして インスタンスへの負荷と429を減らす
   if (!skip.length && !options.instances && !options.fetchImpl) {
     const key = `${kind}:${videoId}`;
     const hit = streamCache.get(key);
@@ -462,7 +478,7 @@ async function ladderStreamUncached(videoId, {
   const skipSet = new Set(skip.map(cleanUrl).filter(Boolean));
   const kinds = kind === "piped" ? ["piped"] : kind === "invidious" ? ["invidious"] : ["piped", "invidious"];
   // autoではPipedとInvidiousを交互に当てる。片方を全件試すと試行上限を
-  // 使い切って、生きているもう片方に届かないことがあるため。
+  // 使い切って 生きているもう片方に届かないことがあるため。
   const perKind = kinds.map((k) => orderInstances(k, lists[k] || [], skipSet).map((url) => ({ kind: k, instance: url })));
   const queue = [];
   for (let i = 0; perKind.some((list) => i < list.length); i += 1) {
@@ -534,8 +550,8 @@ async function ladderStreamUncached(videoId, {
     totalCandidates: queue.length,
     reason:
       attempts === 0
-        ? "候補インスタンスがありません (一覧取得失敗、または全て除外指定)"
-        : `${attempts}件のインスタンスを試しましたが、再生可能なストリームを取得できませんでした`,
+        ? "候補インスタンスがありません (一覧取得失敗 または全て除外指定)"
+        : `${attempts}件のインスタンスを試しましたが 再生可能なストリームを取得できませんでした`,
   };
 }
 
@@ -630,7 +646,7 @@ export async function ladderSearch(query, {
       return { ok: false, log: { kind, instance, ok: false, status: null, ms: Date.now() - started, reason: describeError(error) } };
     }
   };
-  // 既知の良インスタンスが先頭なら単独、以降は3件並行で当てる
+  // 既知の良インスタンスが先頭なら単独 以降は3件並行で当てる
   for (let i = 0; i < queue.length && attempts < maxAttempts;) {
     const solo = i === 0 && (KNOWN_GOOD.has(queue[0].instance) || lastGood[queue[0].kind] === queue[0].instance);
     const batch = queue.slice(i, i + (solo ? 1 : 3)).slice(0, maxAttempts - attempts);
@@ -649,7 +665,7 @@ export async function ladderSearch(query, {
   return { ok: false, items: [], source: null, log, reason: "どのインスタンスからも検索結果を取得できませんでした" };
 }
 
-// YouTube直叩きが429等で死んでいる間は、直叩きを飛ばして最初から
+// YouTube直叩きが429等で死んでいる間は 直叩きを飛ばして最初から
 // はしごへ行く (毎回数秒待ってから失敗するのを避ける高速化)。
 let directCooldownUntil = 0;
 export function noteYouTubeDirectFailure() {
