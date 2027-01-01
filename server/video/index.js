@@ -10,7 +10,7 @@ import {
 import { isRawResponseRequested } from "../shared/raw-response.js";
 import { createImageEncoder, imageConcurrency } from "../shared/image-base64.js";
 import { thumbnailModeMiddleware, setRelatedThumbnailIds } from "./thumbnail-mode.js";
-import { ladderStream, ladderSearch, noteYouTubeDirectFailure, youTubeDirectCoolingDown } from "../turbo/instances.js";
+import { ladderStream, ladderSearch, ladderChannel, noteYouTubeDirectFailure, youTubeDirectCoolingDown } from "../turbo/instances.js";
 
 // YouTube直叩きが429等で死んだとき Piped/Invidiousはしごのメタデータで動画情報を組み立てる。
 // タイトル・チャンネル・関連動画・サムネイルがこれで復活する (コメントは別APIで取得可能)。
@@ -83,11 +83,23 @@ async function turboFallbackVideo(videoId, reason, res = null) {
         },
         fallback: { source: search.source, reason, log: [...(result.log || []), ...(search.log || [])] },
       };
+      const channel = await ladderChannel(payload.author.id).catch(() => null);
+      if (channel?.ok) {
+        payload.author.subscribers = channel.value.subscribers;
+        if (channel.value.avatar) payload.author.thumbnail = channel.value.avatar;
+      }
       const mode = res?.locals?.thumbnailMode || "txt";
       if (mode === "txt" && res?.locals?.imageScope) {
         const scope = res.locals.imageScope;
-        const b64 = await fetchImageAsBase64(`https://img.youtube.com/vi_webp/${videoId}/mqdefault.webp`, scope).catch(() => null);
-        if (b64) payload.thumbnail = b64;
+        const jobs = [
+          fetchImageAsBase64(`https://img.youtube.com/vi_webp/${videoId}/mqdefault.webp`, scope)
+            .then((b64) => { if (b64) payload.thumbnail = b64; }),
+        ];
+        if (payload.author.thumbnail) {
+          jobs.push(fetchImageAsBase64(payload.author.thumbnail, scope)
+            .then((b64) => { if (b64) payload.author.thumbnail = b64; }));
+        }
+        await Promise.allSettled(jobs);
         await processRelatedVideoThumbnails(payload["Related-videos"].relatedVideos, mode, res.locals).catch(() => {});
       } else if (mode === "url") {
         setRelatedThumbnailIds(payload["Related-videos"].relatedVideos);
@@ -138,6 +150,13 @@ async function turboFallbackVideo(videoId, reason, res = null) {
       },
       fallback: { source: { kind: s.kind, instance: s.instance }, reason, log: result.log },
     };
+    if (!payload.author.subscribers && payload.author.id) {
+      const channel = await ladderChannel(payload.author.id).catch(() => null);
+      if (channel?.ok) {
+        payload.author.subscribers = channel.value.subscribers;
+        if (!payload.author.thumbnail && channel.value.avatar) payload.author.thumbnail = channel.value.avatar;
+      }
+    }
     // サムネイル・作者アイコンは通常経路と同じく画像モードに合わせる。
     // txtモード (ブラウザからYouTube画像に届かない環境) ではサーバーで取得して埋め込む。
     const mode = res?.locals?.thumbnailMode || "txt";

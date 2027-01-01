@@ -7,6 +7,7 @@ import {
   createCommentHeaders,
 } from "../shared/youtube-request-config.js";
 import { isRawResponseRequested } from "../shared/raw-response.js";
+import { ladderComments } from "../turbo/instances.js";
 
 const app = express.Router();
 
@@ -343,6 +344,19 @@ app.get(["/api/comment", "/api/comment/comments", "/api/comments", "/comment/com
     });
   } catch (err) {
     console.error("[Comments API Error]", err.message);
+    const fallback = await ladderComments(req.query.videoId).catch(() => null);
+    if (fallback?.ok) {
+      return res.json({
+        success: true,
+        videoId: req.query.videoId,
+        continuation: null,
+        nextContinuation: null,
+        fetchedAt: new Date().toISOString(),
+        CommentsCount: fallback.value.length,
+        comments: fallback.value,
+        fallback: { source: fallback.source, log: fallback.log },
+      });
+    }
     res.status(500).json({ error: "Internal server error" });
   }
 });

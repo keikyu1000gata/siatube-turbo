@@ -693,6 +693,92 @@ export async function ladderSearch(query, {
   return { ok: false, items: [], source: null, log, reason: "どのインスタンスからも検索結果を取得できませんでした" };
 }
 
+
+/** コメントとチャンネル情報もインスタンスをはしごする。 */
+async function ladderJson(pathForKind, extract, { fetchImpl = fetch, maxAttempts = 6, timeoutMs = 6000 } = {}) {
+  const lists = await fetchInstances({ fetchImpl });
+  const perKind = ["piped", "invidious"].map((kind) =>
+    orderInstances(kind, lists[kind] || [], new Set()).map((instance) => ({ kind, instance })));
+  const queue = [];
+  for (let i = 0; perKind.some((list) => i < list.length); i += 1) {
+    for (const list of perKind) if (list[i]) queue.push(list[i]);
+  }
+  const log = [];
+  for (const { kind, instance } of queue.slice(0, maxAttempts)) {
+    const started = Date.now();
+    const path = pathForKind(kind);
+    try {
+      const dispatcher = fetchImpl === fetch ? await getProxyDispatcher().catch(() => null) : null;
+      const res = await fetchImpl(proxiedUrl(instance + path), {
+        ...(dispatcher ? { dispatcher } : {}),
+        headers: { "user-agent": USER_AGENT, accept: "application/json" },
+        signal: AbortSignal.timeout(timeoutMs),
+        redirect: "follow",
+      });
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch {}
+      const ms = Date.now() - started;
+      const value = res.ok && json ? extract(kind, json) : null;
+      if (!value) {
+        log.push({ kind, instance, ok: false, status: res.status, ms, reason: classifyHttpFailure(res.status, text) });
+        continue;
+      }
+      log.push({ kind, instance, ok: true, status: res.status, ms, reason: "取得成功" });
+      return { ok: true, value, source: { kind, instance }, log };
+    } catch (error) {
+      log.push({ kind, instance, ok: false, status: null, ms: Date.now() - started, reason: describeError(error), detail: describeErrorDetail(error) });
+    }
+  }
+  return { ok: false, value: null, source: null, log };
+}
+
+export async function ladderComments(videoId, options = {}) {
+  return ladderJson(
+    (kind) => kind === "piped"
+      ? `/comments/${encodeURIComponent(videoId)}`
+      : `/api/v1/comments/${encodeURIComponent(videoId)}`,
+    (kind, json) => {
+      const raw = json.comments || [];
+      if (!raw.length) return null;
+      return raw.map((c) => ({
+        commentId: c.commentId || c.comment_id || null,
+        text: String(c.commentText || c.content || "").replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&"),
+        publishedTime: c.commentedTime || c.publishedText || null,
+        author: {
+          channelId: String(c.commentorUrl || c.authorId || "").replace("/channel/", "") || null,
+          name: c.author || null,
+          avatar: c.thumbnail || c.authorThumbnail || null,
+        },
+        likes: { text: String(c.likeCount ?? 0), count: c.likeCount ?? 0 },
+        replies: { text: "0", count: c.replyCount ?? 0 },
+        replyContinuation: null,
+      }));
+    },
+    options,
+  );
+}
+
+export async function ladderChannel(channelId, options = {}) {
+  if (!channelId) return { ok: false, value: null, source: null, log: [] };
+  return ladderJson(
+    (kind) => kind === "piped"
+      ? `/channel/${encodeURIComponent(channelId)}`
+      : `/api/v1/channels/${encodeURIComponent(channelId)}`,
+    (kind, json) => {
+      const name = json.name || json.author || "";
+      if (!name) return null;
+      const subs = json.subscriberCount ?? json.subCount ?? null;
+      return {
+        name,
+        avatar: unwrapPipedProxyUrl(json.avatarUrl || json.authorThumbnails?.[json.authorThumbnails.length - 1]?.url || ""),
+        subscribers: subs != null && subs >= 0 ? `${Number(subs).toLocaleString("ja-JP")} 人` : "",
+      };
+    },
+    options,
+  );
+}
+
 // YouTube直叩きが429等で死んでいる間は 直叩きを飛ばして最初から
 // はしごへ行く (毎回数秒待ってから失敗するのを避ける高速化)。
 let directCooldownUntil = 0;
