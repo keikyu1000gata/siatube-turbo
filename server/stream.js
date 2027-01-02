@@ -2,6 +2,10 @@ import { Router } from "express";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { binary } from "./binary.js";
+import { ladderStream } from "./turbo/instances.js";
+import { writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const run = promisify(execFile);
 const pending = new Map();
@@ -33,12 +37,93 @@ export function streamData(info) {
   } };
 }
 
-async function extract(id) {
-  const { stdout } = await run(binary, [
+const CLIENTS = ["android_vr", "ios", "tv", "web_safari", "mweb", "default"];
+const cache = new Map();
+let cookiesPath = null;
+function ensureCookies() {
+  if (process.env.YTDLP_COOKIES_FILE) return process.env.YTDLP_COOKIES_FILE;
+  if (!process.env.YTDLP_COOKIES_B64) return null;
+  if (!cookiesPath) {
+    cookiesPath = join(tmpdir(), "siatube-ytdlp-cookies.txt");
+    writeFileSync(cookiesPath, Buffer.from(process.env.YTDLP_COOKIES_B64, "base64"));
+  }
+  return existsSync(cookiesPath) ? cookiesPath : null;
+}
+function classify(stderr) {
+  const s = String(stderr || "");
+  if (/Sign in to confirm|not a bot/i.test(s)) return "YouTubeのBot判定";
+  if (/429|Too Many Requests/i.test(s)) return "429レート制限";
+  if (/timed out|timeout/i.test(s)) return "タイムアウト";
+  if (/Private video|unavailable/i.test(s)) return "非公開か削除済み";
+  return s.split("\n").filter(Boolean).pop()?.slice(0, 200) || "不明";
+}
+async function extractOnce(id, client) {
+  const args = [
     "--ignore-config", "--no-playlist", "--no-cache-dir", "--dump-single-json",
-    "--js-runtimes", "node", "https://www.youtube.com/watch?v=" + id,
-  ], { timeout: 25000, maxBuffer: 16 * 1024 * 1024 });
-  return streamData(JSON.parse(stdout));
+    "--no-warnings", "--socket-timeout", "10", "--retries", "1",
+    "--js-runtimes", "node",
+    "--extractor-args", `youtube:player_client=${client}`,
+  ];
+  if (process.env.TURBO_PROXY_URL) args.push("--proxy", process.env.TURBO_PROXY_URL);
+  const cookies = ensureCookies();
+  if (cookies) args.push("--cookies", cookies);
+  args.push("https://www.youtube.com/watch?v=" + id);
+  const { stdout } = await run(binary, args, { timeout: 20000, maxBuffer: 16 * 1024 * 1024 });
+  const info = JSON.parse(stdout);
+  const data = streamData(info);
+  data.likes = info.like_count ?? null;
+  data.views = info.view_count ?? null;
+  return data;
+}
+function ladderToType2(stream) {
+  const conv = (list) => (list || []).map((s) => ({
+    url: s.url, protocol: "https", ext: s.mimeType?.includes("webm") ? "webm" : "mp4",
+    width: s.width, height: s.height, fps: s.fps, vcodec: s.codec || "avc1", acodec: "mp4a",
+    resolution: s.qualityLabel || (s.height ? `${s.height}p` : ""), language: null,
+    bitrate: s.bitrate || 0, filesize: null, formatId: s.itag || "ladder",
+  }));
+  return {
+    streams: {
+      muxed: conv(stream.muxed),
+      videoOnly: conv(stream.video),
+      audioByLanguage: { und: { streams: conv(stream.audio).map((s) => ({ ...s, vcodec: "none" })) } },
+    },
+    m3u8: { list: stream.hls ? [{ url: stream.hls, protocol: "m3u8_native", ext: "mp4" }] : [] },
+    subtitles: { manualByLanguage: {}, automaticByLanguage: {} },
+    likes: stream.meta?.likes ?? null,
+  };
+}
+async function extract(id) {
+  const hit = cache.get(id);
+  if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.value;
+  const log = [];
+  for (const client of CLIENTS) {
+    const started = Date.now();
+    try {
+      const value = await extractOnce(id, client);
+      if (value.streams.muxed.length || value.streams.videoOnly.length) {
+        value.source = `yt-dlp (${client})`;
+        value.log = [...log, { client, ok: true, ms: Date.now() - started }];
+        cache.set(id, { at: Date.now(), value });
+        return value;
+      }
+      log.push({ client, ok: false, ms: Date.now() - started, reason: "ストリームなし" });
+    } catch (error) {
+      log.push({ client, ok: false, ms: Date.now() - started, reason: classify(error.stderr || error.message) });
+    }
+  }
+  // yt-dlp全滅時ははしご結果をtype2形式で返す。モード自体は再生できる形にする。
+  const ladder = await ladderStream(id, { kind: "auto" }).catch(() => null);
+  if (ladder?.ok && ladder.stream) {
+    const value = ladderToType2(ladder.stream);
+    value.source = `はしご代替 (${ladder.stream.kind} ${ladder.stream.instance})`;
+    value.log = log;
+    cache.set(id, { at: Date.now(), value });
+    return value;
+  }
+  const error = new Error("yt-dlp could not retrieve this video");
+  error.log = log;
+  throw error;
 }
 
 router.get("/status", (_req, res) => {
@@ -61,8 +146,8 @@ router.get(["/:id", "/:id/type2"], async (req, res) => {
   }
   try {
     res.set("Cache-Control", "no-store").json(await pending.get(id));
-  } catch {
-    res.status(502).json({ error: "yt-dlp could not retrieve this video" });
+  } catch (error) {
+    res.status(502).json({ error: "yt-dlp could not retrieve this video", log: error.log || [] });
   }
 });
 export default router;

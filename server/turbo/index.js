@@ -1,5 +1,5 @@
 import express from "express";
-import { fetchInstances, ladderShorts, ladderStream } from "./instances.js";
+import { fetchInstances, ladderShorts, ladderStream, ladderCounts } from "./instances.js";
 
 const router = express.Router();
 const VIDEO_ID = /^[\w-]{11}$/;
@@ -80,3 +80,14 @@ router.get("/shorts", async (req, res) => {
 });
 
 export default router;
+
+const countsCache = new Map();
+router.get("/counts/:videoId", async (req, res) => {
+  const { videoId } = req.params;
+  if (!VIDEO_ID.test(videoId)) return res.status(400).json({ ok: false });
+  const hit = countsCache.get(videoId);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return res.json(hit.value);
+  const value = await ladderCounts(videoId).catch(() => ({ ok: false, likes: null, comments: null }));
+  countsCache.set(videoId, { at: Date.now(), value });
+  res.json(value);
+});

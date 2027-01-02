@@ -733,6 +733,15 @@ async function ladderJson(pathForKind, extract, { fetchImpl = fetch, maxAttempts
   return { ok: false, value: null, source: null, log };
 }
 
+export function cleanCommentText(text) {
+  return String(text || "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/:[^:\s]{1,40}:/g, "")
+    .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export async function ladderComments(videoId, options = {}) {
   return ladderJson(
     (kind) => kind === "piped"
@@ -743,7 +752,7 @@ export async function ladderComments(videoId, options = {}) {
       if (!raw.length) return null;
       return raw.map((c) => ({
         commentId: c.commentId || c.comment_id || null,
-        text: String(c.commentText || c.content || "").replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&"),
+        text: cleanCommentText(c.commentText || c.content || ""),
         publishedTime: c.commentedTime || c.publishedText || null,
         author: {
           channelId: String(c.commentorUrl || c.authorId || "").replace("/channel/", "") || null,
@@ -800,4 +809,42 @@ export function _resetTurboStateForTests() {
   searchCache.clear();
   directCooldownUntil = 0;
   lastGood = { piped: null, invidious: null };
+}
+
+export async function ladderVideoMeta(videoId, options = {}) {
+  const result = await ladderJson(
+    (kind) => kind === "piped"
+      ? `/streams/${encodeURIComponent(videoId)}`
+      : `/api/v1/videos/${encodeURIComponent(videoId)}`,
+    (kind, json) => {
+      const likes = json.likes ?? json.likeCount ?? null;
+      if (likes == null) return null;
+      return { likes, views: json.views ?? json.viewCount ?? null, title: json.title || "" };
+    },
+    options,
+  );
+  if (result.ok) return result;
+  try {
+    const res = await fetch(`https://returnyoutubedislikeapi.com/votes?videoId=${encodeURIComponent(videoId)}`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    const json = await res.json();
+    if (json.likes != null) {
+      return { ok: true, value: { likes: json.likes, views: json.viewCount ?? null, title: "" }, source: { kind: "ryd", instance: "returnyoutubedislikeapi.com" }, log: result.log };
+    }
+  } catch {}
+  return result;
+}
+
+export async function ladderCounts(videoId, options = {}) {
+  const [meta, comments] = await Promise.all([
+    ladderVideoMeta(videoId, options).catch(() => null),
+    ladderComments(videoId, options).catch(() => null),
+  ]);
+  return {
+    ok: Boolean(meta?.ok || comments?.ok),
+    likes: meta?.ok ? meta.value.likes : null,
+    views: meta?.ok ? meta.value.views : null,
+    comments: comments?.ok ? comments.value.length : null,
+  };
 }

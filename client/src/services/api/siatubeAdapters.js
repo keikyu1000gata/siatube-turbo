@@ -93,7 +93,7 @@ export function normalizeComment(comment, fallbackIndex = 0) {
     author: comment?.author?.name || comment?.author || "匿名",
     authorId: comment?.author?.channelId || "",
     authorIcon: comment?.author?.avatar || comment?.authorIcon || null,
-    text: comment?.text || "",
+    text: String(comment?.text || "").replace(/<br\s*\/?>/gi, "\n").replace(/:[^:\s]{1,40}:/g, ""),
     date: comment?.publishedTime || comment?.date || "",
     likes: firstNonEmpty(likes?.text, likes?.count, likes, 0),
     replyCount: Number(replies?.count ?? replies ?? 0) || 0,

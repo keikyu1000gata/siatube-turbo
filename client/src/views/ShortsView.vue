@@ -92,11 +92,11 @@
           <div class="short-actions">
             <button type="button" :aria-label="liked.has(item.videoId) ? 'いいねを取り消す' : 'いいね'" @click="toggleLike(item)">
               <svg viewBox="0 0 24 24" width="24" height="24" :fill="liked.has(item.videoId) ? '#ff0033' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12H4a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1h3Zm0 0 4.2-7.2c1.6 0 2.8 1.3 2.6 2.9L13 10h6.4a2 2 0 0 1 2 2.4l-1.2 7A2 2 0 0 1 18.2 21H7"/></svg>
-              <span>いいね</span>
+              <span>{{ counts[item.videoId]?.likes != null ? formatCount(counts[item.videoId].likes) : "いいね" }}</span>
             </button>
             <button type="button" aria-label="コメントを開く" @click="openComments(item)">
               <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 1 1 16.1-3.8Z"/></svg>
-              <span>コメント</span>
+              <span>{{ counts[item.videoId]?.comments != null ? formatCount(counts[item.videoId].comments) : "コメント" }}</span>
             </button>
             <button type="button" :aria-label="muted ? '音声をオン' : 'ミュート'" @click="toggleMute">
               <svg v-if="muted" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none" /><path d="m16 9 5 6M21 9l-5 6" /></svg>
@@ -165,6 +165,7 @@ const error = ref("");
 const muted = ref(true);
 const activeIndex = ref(0);
 const pausedIndex = ref(-1);
+const counts = ref({});
 const liked = ref(new Set(JSON.parse(localStorage.getItem("shortsLiked") || "[]")));
 const commentsOpen = ref(false);
 const commentsLoading = ref(false);
@@ -427,6 +428,26 @@ function pauseOthers(except) {
   }
 }
 
+function formatCount(n) {
+  if (n >= 100000000) return `${(n / 100000000).toFixed(1)}億`;
+  if (n >= 10000) return `${(n / 10000).toFixed(1).replace(/\.0$/, "")}万`;
+  return Number(n).toLocaleString("ja-JP");
+}
+async function loadCounts(index) {
+  const item = items.value[index];
+  if (!item || counts.value[item.videoId]) return;
+  counts.value[item.videoId] = {};
+  try {
+    const res = await fetch(`/api/turbo/counts/${item.videoId}`);
+    if (res.ok) counts.value[item.videoId] = await res.json();
+  } catch {}
+}
+function preloadPosters(index) {
+  for (const i of [index + 1, index + 2]) {
+    const item = items.value[i];
+    if (item) { const img = new Image(); img.decoding = "async"; img.src = `https://i.ytimg.com/vi/${item.videoId}/oardefault.jpg`; }
+  }
+}
 function activate(index) {
   if (index < 0 || index >= items.value.length) return;
   activeIndex.value = index;
@@ -440,6 +461,9 @@ function activate(index) {
   if (pausedIndex.value === index) pausedIndex.value = -1;
   playIndex(index);
   // 残り少なくなったら追加取得
+  loadCounts(index);
+  loadCounts(index + 1);
+  preloadPosters(index);
   if (index >= items.value.length - 3) loadFeed(false);
 }
 

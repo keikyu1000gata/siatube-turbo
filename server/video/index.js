@@ -10,7 +10,7 @@ import {
 import { isRawResponseRequested } from "../shared/raw-response.js";
 import { createImageEncoder, imageConcurrency } from "../shared/image-base64.js";
 import { thumbnailModeMiddleware, setRelatedThumbnailIds } from "./thumbnail-mode.js";
-import { ladderStream, ladderSearch, ladderChannel, noteYouTubeDirectFailure, youTubeDirectCoolingDown } from "../turbo/instances.js";
+import { ladderStream, ladderSearch, ladderChannel, ladderVideoMeta, noteYouTubeDirectFailure, youTubeDirectCoolingDown } from "../turbo/instances.js";
 
 // YouTube直叩きが429等で死んだとき Piped/Invidiousはしごのメタデータで動画情報を組み立てる。
 // タイトル・チャンネル・関連動画・サムネイルがこれで復活する (コメントは別APIで取得可能)。
@@ -83,7 +83,11 @@ async function turboFallbackVideo(videoId, reason, res = null) {
         },
         fallback: { source: search.source, reason, log: [...(result.log || []), ...(search.log || [])] },
       };
-      const channel = await ladderChannel(payload.author.id).catch(() => null);
+      const [channel, meta] = await Promise.all([
+        ladderChannel(payload.author.id).catch(() => null),
+        ladderVideoMeta(videoId).catch(() => null),
+      ]);
+      if (meta?.ok && meta.value.likes != null) payload.likes = Number(meta.value.likes).toLocaleString("ja-JP");
       if (channel?.ok) {
         payload.author.subscribers = channel.value.subscribers;
         if (channel.value.avatar) payload.author.thumbnail = channel.value.avatar;
@@ -151,7 +155,11 @@ async function turboFallbackVideo(videoId, reason, res = null) {
       fallback: { source: { kind: s.kind, instance: s.instance }, reason, log: result.log },
     };
     if (!payload.author.subscribers && payload.author.id) {
-      const channel = await ladderChannel(payload.author.id).catch(() => null);
+      const [channel, meta] = await Promise.all([
+        ladderChannel(payload.author.id).catch(() => null),
+        ladderVideoMeta(videoId).catch(() => null),
+      ]);
+      if (meta?.ok && meta.value.likes != null) payload.likes = Number(meta.value.likes).toLocaleString("ja-JP");
       if (channel?.ok) {
         payload.author.subscribers = channel.value.subscribers;
         if (!payload.author.thumbnail && channel.value.avatar) payload.author.thumbnail = channel.value.avatar;

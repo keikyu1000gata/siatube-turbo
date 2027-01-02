@@ -1,14 +1,14 @@
 import { createRouter, createWebHistory } from "vue-router";
 import HomeView from "@/views/HomeView.vue";
-import VideoPlayer from "@/views/VideoPlayer.vue";
-import SearchView from "@/views/SearchView.vue";
-import ChannelView from "@/views/ChannelView.vue";
-import Playlist from "@/components/playlist/Playlist.vue";
-import SubscriptionsView from "@/views/SubscriptionsView.vue";
-import PlaylistsView from "@/views/PlaylistsView.vue";
-import HistoryView from "@/views/HistoryView.vue";
-import SettingsView from "@/views/SettingsView.vue";
-import ShortsView from "@/views/ShortsView.vue";
+const VideoPlayer = () => import("@/views/VideoPlayer.vue");
+const SearchView = () => import("@/views/SearchView.vue");
+const ChannelView = () => import("@/views/ChannelView.vue");
+const Playlist = () => import("@/components/playlist/Playlist.vue");
+const SubscriptionsView = () => import("@/views/SubscriptionsView.vue");
+const PlaylistsView = () => import("@/views/PlaylistsView.vue");
+const HistoryView = () => import("@/views/HistoryView.vue");
+const SettingsView = () => import("@/views/SettingsView.vue");
+const ShortsView = () => import("@/views/ShortsView.vue");
 
 const routes = [
   {
