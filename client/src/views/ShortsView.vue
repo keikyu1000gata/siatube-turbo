@@ -544,7 +544,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* 本家のように全画面。下のメニューバーだけ残す */
-:global(body.shorts-fullscreen #app) { padding-top: 0 !important; padding-bottom: 0 !important; }
+:global(body.shorts-fullscreen) { background: #000 !important; }
+:global(body.shorts-fullscreen #app) { padding-top: 0 !important; padding-bottom: 0 !important; background: #000; }
+:global(body.shorts-fullscreen .app-content) { background: #000; }
 :global(body.shorts-fullscreen .header-wrapper) { display: none !important; }
 :global(body.shorts-fullscreen .app-content) { margin-left: 0 !important; }
 @media (min-width: 790px) {
@@ -699,6 +701,8 @@ onBeforeUnmount(() => {
   text-shadow: 0 1px 4px rgb(0 0 0 / 60%);
 }
 .short-actions svg {
+  box-sizing: content-box;
+  color: #fff;
   padding: 12px;
   border-radius: 50%;
   background: rgb(255 255 255 / 14%);
@@ -737,6 +741,6 @@ onBeforeUnmount(() => {
   color: #fff;
 }
 @media (max-width: 789px) {
-  .shorts-page { height: calc(100dvh - 52px - 64px - env(safe-area-inset-bottom, 0px)); }
+  .shorts-page { height: calc(100dvh - 76px - env(safe-area-inset-bottom, 0px)); }
 }
 </style>
