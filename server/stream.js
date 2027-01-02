@@ -68,7 +68,7 @@ async function extractOnce(id, client) {
   const cookies = ensureCookies();
   if (cookies) args.push("--cookies", cookies);
   args.push("https://www.youtube.com/watch?v=" + id);
-  const { stdout } = await run(binary, args, { timeout: 20000, maxBuffer: 16 * 1024 * 1024 });
+  const { stdout } = await run(binary, args, { timeout: 15000, maxBuffer: 16 * 1024 * 1024 });
   const info = JSON.parse(stdout);
   const data = streamData(info);
   data.likes = info.like_count ?? null;
@@ -97,20 +97,33 @@ async function extract(id) {
   const hit = cache.get(id);
   if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.value;
   const log = [];
-  for (const client of CLIENTS) {
+  const attempts = CLIENTS.map(async (client) => {
     const started = Date.now();
     try {
       const value = await extractOnce(id, client);
       if (value.streams.muxed.length || value.streams.videoOnly.length) {
-        value.source = `yt-dlp (${client})`;
-        value.log = [...log, { client, ok: true, ms: Date.now() - started }];
-        cache.set(id, { at: Date.now(), value });
-        return value;
+        return { client, ok: true, ms: Date.now() - started, value };
       }
-      log.push({ client, ok: false, ms: Date.now() - started, reason: "ストリームなし" });
+      return { client, ok: false, ms: Date.now() - started, reason: "ストリームなし" };
     } catch (error) {
-      log.push({ client, ok: false, ms: Date.now() - started, reason: classify(error.stderr || error.message) });
+      return { client, ok: false, ms: Date.now() - started, reason: classify(error.stderr || error.message) };
     }
+  });
+  const winner = await new Promise((resolve) => {
+    let remaining = attempts.length;
+    for (const attempt of attempts) {
+      attempt.then((result) => {
+        log.push({ client: result.client, ok: result.ok, ms: result.ms, ...(result.reason ? { reason: result.reason } : {}) });
+        if (result.ok) resolve(result);
+        else if (--remaining === 0) resolve(null);
+      });
+    }
+  });
+  if (winner) {
+    winner.value.source = `yt-dlp (${winner.client})`;
+    winner.value.log = log;
+    cache.set(id, { at: Date.now(), value: winner.value });
+    return winner.value;
   }
   // yt-dlp全滅時ははしご結果をtype2形式で返す。モード自体は再生できる形にする。
   const ladder = await ladderStream(id, { kind: "auto" }).catch(() => null);
